@@ -506,6 +506,42 @@ test('a localStorage key that holds many entries and a localStorage prefix: seve
   expect((await oldCount(o.page)).local).toEqual({ 'other.app.key': 'keep me' });
 });
 
+test('array keys and several writes from one row: ref() gives the id that the row gets, ref(key, source) + a suffix is the id of its second write, and map ran before the question', async ({ browser, stack }) => {
+  const spec = { idb: [{ name: 'hotel', stores: [
+    { name: 'rooms', kv: [[['room', 7], { title: 'Room 7' }]] },
+    { name: 'bookings', kv: [['b1', { guest: 'Ada' }]] },
+  ] }] };
+  const o = await ownerWithOld(browser, stack, { spec });
+  await o.page.evaluate(() => {
+    window.mapCalls = [];
+    window.roomCol = store.collection('rooms/');
+    window.bookCol = store.collection('bookings/');
+    window.MIGRATION = { id: 'literatur', indexedDB: { hotel: ['rooms', 'bookings'] }, map(old, ref) {
+      window.mapCalls.push(old.source);
+      if (old.source === 'hotel/rooms') return [
+        { collection: 'rooms/', id: old.id, value: { title: old.value.title } },
+        { collection: 'rooms/', id: old.id + '-p1', value: { title: old.value.title + ' (part)' } },
+      ];
+      return { collection: 'bookings/', id: old.id, value: { guest: old.value.guest, room: ref(['room', 7], 'hotel/rooms'), part: ref(['room', 7], 'hotel/rooms') + '-p1' } };
+    } };
+  });
+  await start(o.page);
+  await expect(dlgView(o.page)).toHaveAttribute('data-wds-view', 'migrate');
+  expect((await o.page.evaluate(() => window.mapCalls)).sort()).toEqual(['hotel/bookings', 'hotel/rooms']);   // map ran for every row before the person was asked
+  await yes(o.page);
+  expect(await finish(o.page)).toEqual({ status: 'migrated' });
+  const st = await o.page.evaluate(async () => {
+    await roomCol.load(); await bookCol.load();
+    return { rooms: (await roomCol.getAll()).map((r) => ({ id: r.id, value: r.value })), bookings: (await bookCol.getAll()).map((b) => b.value) };
+  });
+  expect(st.rooms).toHaveLength(2);
+  const main = st.rooms.find((r) => r.value.title === 'Room 7'), part = st.rooms.find((r) => r.value.title === 'Room 7 (part)');
+  expect(st.bookings).toHaveLength(1);
+  expect(st.bookings[0].room).toBe(main.id);
+  expect(st.bookings[0].part).toBe(part.id);
+  expect(part.id).toBe(main.id + '-p1');
+});
+
 test('two browsers with the same old ids get two copies: the ids carry the tag of the browser', async ({ browser, stack }) => {
   const a = await ownerWithOld(browser, stack);
   expect(await run(a.page)).toEqual({ status: 'migrated' });

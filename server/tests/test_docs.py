@@ -392,7 +392,11 @@ class RepositoryDocuments(unittest.TestCase):
         self.assertIn("document.body.textContent='Der Speicherdienst ist nicht erreichbar.", guide)
         self.assertIn("`store.openVault()`", guide)
         self.assertIn("**for every role**", guide)
-        self.assertIn("Never write a clean-up of files that no item names", guide)
+        self.assertIn("A file is the `Blob` value of an item in a collection of its own", guide)   # one pattern for files ...
+        self.assertNotIn("Write the file first, then the item that names it", guide)               # ... not the file record plus a pointer
+        self.assertIn("A meta over 512 bytes of JSON is a `UsageError`", guide)
+        self.assertIn(":not(:where(.wds-root *))", guide)
+        self.assertIn("may keep its Save button", guide)
         self.assertIn("the ZIP is not an import format", guide)
         self.assertIn("The library has no user identity", guide)
         self.assertIn("There is no unique index", guide)

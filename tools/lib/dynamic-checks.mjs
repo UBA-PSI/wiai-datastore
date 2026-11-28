@@ -741,16 +741,18 @@ export async function dynamicChecks({ appPath, html, config = {}, library, targe
         if (process.env.WDS_VERIFY_DEBUG) console.error('not expected back after the reload: ' + typedValues.filter((c) => !expected.includes(c)).map((c) => c.label + ' = ' + (c.find || c.value)).join(' | '));
         const dropped = typedValues.filter((c) => !expected.includes(c));
         const short = (s) => { const t = String(s).replace(/\s+/g, ' '); return t.length > 40 ? t.slice(0, 37) + '...' : t; };
-        const droppedNames = dropped.map((c) => (c.selector || c.field || c.label) + ' ("' + short(c.value) + '")');
+        const nameOf = (c) => (c.selector || c.field || c.label) + ' ("' + short(c.value) + '")';
+        const droppedNames = dropped.map(nameOf);
         const evalReload = () => {
-          const groups = new Map();
+          const groups = new Map(), missingNames = [];
           for (const c of expected) {
             const g = groups.get(c.round) || { total: 0, shown: 0 };
-            g.total++; if (texts.slice(mark).some((t) => t.includes(c.find || c.value))) g.shown++;
+            g.total++;
+            if (texts.slice(mark).some((t) => t.includes(c.find || c.value))) g.shown++; else missingNames.push(nameOf(c));
             groups.set(c.round, g);
           }
           const total = [...groups.values()].reduce((n, g) => n + g.total, 0), shown = [...groups.values()].reduce((n, g) => n + g.shown, 0);
-          return { total, shown, notShown: dropped.length, notShownNames: droppedNames, everyRound: [...groups.values()].every((g) => g.shown > 0), hasAfter: afterReload.length > 0 };
+          return { total, shown, notShown: dropped.length, notShownNames: droppedNames, missingNames, everyRound: [...groups.values()].every((g) => g.shown > 0), hasAfter: afterReload.length > 0 };
         };
         reload = evalReload();
       }
@@ -883,14 +885,16 @@ export async function dynamicChecks({ appPath, html, config = {}, library, targe
 
     // data after a reload: the page must read its data back after unlocking
     if (reload && reload.total) {
-      const { total, shown, everyRound, hasAfter, notShown, notShownNames = [] } = reload;
-      // the values that the app neither showed nor wrote are named (at most 5), so that the developer sees which field it was
-      const nameList = notShownNames.slice(0, 5).join(', ') + (notShownNames.length > 5 ? ' and ' + (notShownNames.length - 5) + ' more' : '');
+      const { total, shown, everyRound, hasAfter, notShown, notShownNames = [], missingNames = [] } = reload;
+      // the values that the app neither showed nor wrote, and the values that did not come back, are named (at most 5), so that the developer sees which field it was
+      const named = (list) => list.slice(0, 5).join(', ') + (list.length > 5 ? ' and ' + (list.length - 5) + ' more' : '');
+      const nameList = named(notShownNames);
+      const missing = missingNames.length ? ' Not visible again: ' + named(missingNames) + '.' : '';
       const skipped = notShown === 1 ? ' 1 other typed value was neither shown as text nor written to the store before the reload and is not counted: ' + nameList + '.'
         : notShown ? ' ' + notShown + ' other typed values were neither shown as text nor written to the store before the reload and are not counted: ' + nameList + '.' : '';
-      if (shown > 0 && everyRound) add('reload', 'pass', 'Data after reload', shown + ' of ' + total + ' typed value(s) are visible again after reloading and unlocking' + (hasAfter ? ' (the start view and every afterReload step looked at, together)' : '') + ' (at least one of every round).' + skipped);
+      if (shown > 0 && everyRound) add('reload', 'pass', 'Data after reload', shown + ' of ' + total + ' typed value(s) are visible again after reloading and unlocking' + (hasAfter ? ' (the start view and every afterReload step looked at, together)' : '') + ' (at least one of every round).' + missing + skipped);
       else if (shown === 0 && !hasAfter) add('reload', 'fail', 'Data after reload', 'After the lock, the reload and the unlock none of the ' + total + ' typed values is visible: the app does not show its data after await store.unlock(), or only in a view that no "afterReload" step opens' + DOCP + '.');
-      else add('reload', 'warn', 'Data after reload', shown + ' of ' + total + ' typed value(s) are visible after the reload' + (hasAfter ? ' and the afterReload steps' : '') + '; the others are in views the tool does not open. '
+      else add('reload', 'warn', 'Data after reload', shown + ' of ' + total + ' typed value(s) are visible after the reload' + (hasAfter ? ' and the afterReload steps' : '') + '; the others are in views the tool does not open.' + missing + ' '
         + (hasAfter ? 'Add afterReload steps that open the missing views (the tool looks after every step and takes all of them together).' : 'An app with tabs needs afterReload steps in wds-verify.json (they open the views that show the data; the tool looks after every step).') + skipped);
     }
     info.reload = reload;

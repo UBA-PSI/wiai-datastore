@@ -124,7 +124,19 @@ test('reload check: warning when some typed values come back and others do not',
   assert.equal(r.code, 0, JSON.stringify(r.failures));
   assert.ok(r.titles('warn').includes('Data after reload'), JSON.stringify(r.warnings.map((w) => w.title)));
   assert.match(r.find('reload').detail, /afterReload steps/);
+  assert.match(r.find('reload').detail, /Not visible again: .*#b \("filled by a step 99887766"\)/);   // the missing value is named by its field
   assert.equal((await verify(writeApp(app, [{ fill: ['#b', 'filled by a step 99887766'] }, { click: '#save' }]), ['--strict'])).code, 1);
+});
+
+test('reload check: "N of M typed values are visible" names the fields whose value did not come back', { timeout: 180000 }, async () => {
+  const body = '<label>A <input id="a" type="text"></label><label>B <input id="b" type="text"></label><button id="save" type="button">Save</button>';
+  const app = miniApp({ body, script: "  $('save').addEventListener('click', function () { store.set('ab', { a: $('a').value, b: $('b').value }); });\n"
+    + "  store.unlock().then(function () { return store.get('ab'); }).then(function (v) { if (v) $('a').value = v.a; });" });
+  const r = await verify(writeApp(app));
+  const reload = r.find('reload');
+  assert.equal(reload.level, 'pass', reload.detail);
+  assert.match(reload.detail, /1 of 2 typed value\(s\) are visible again/);
+  assert.match(reload.detail, /Not visible again: #b \("/);
 });
 
 

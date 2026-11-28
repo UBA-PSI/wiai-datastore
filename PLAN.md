@@ -38,7 +38,8 @@ and changes made during the implementation are recorded, in order, in [`IMPLEMEN
 - *Round I (complexity reduction; the principle: a small, app-agnostic core, and edge cases go to the app developer's Claude):* lock = reload (no `onLock`/`onUnlock`), one `onConflict` handler, one `onChange` event, `store.openVault()` as the one place for members, access sheet, export and lock, non-interactive notices and a sandbox corner badge, language from `<html lang>`, `get` returning a Blob or a JSON value, a smaller `migrateLocal`, one documented `wds-verify` use; the guides are at most 350 and 150 lines and `llms.txt` holds the only copy of the rules (IMPLEMENTATION-LOG, round I). The round's review then fixed the base of a save (the version the page last read or wrote; a re-read while an autosave editor holds text does not move it), sent `theirs`/`merged` of an autosave through `onChange({ remote: true })` only, made a second `onChange`/`onConflict` handler a `UsageError`, made a failed security check and a redeemed invitation dialogs with OK, emptied the page before the lock's reload (Firefox form restore), let a cancelled re-unlock offer the backup, split `migrateLocal` into copy (first start) and delete (second start, after asking), removed the real-scope test path (`readJoinCode`, `deleteVault`, the prompt's test-vault paragraphs, the dashboard's test hint) and made the sandbox wds-verify's default target. The owner decisions of the round were then applied (round J, IMPLEMENTATION-LOG): no key file; the breach check through the datastore server (`GET /pwned/<prefix>`); one English text for Claude that is also the CLAUDE.md section; the join code as the only enrollment (the sandbox is open); no recovery contact (the emergency code with the 72 h wait is the only recovery path); no manual key renewal; no "Download both"; "Notfallcode" for what a person sees; fewer dashboard knobs (§16).
 - *Pending:* escrow private keys
   into KeePassXC (current and spare apart) and deletion of the generated files; review of the privacy page by the data
-  protection officer; freezing library version 1.0.0; a pilot with one real app; the open points in §16.
+  protection officer; deploying the frozen 1.0.0 build (round K, not deployed yet); committing and enabling the GitHub
+  Pages site; a pilot with one real app; the open points in §16.
 
 **Normative wire format:** [`PROTOCOL.md`](PROTOCOL.md) specifies encodings, key derivations, envelopes, roster,
 HTTP endpoints and error codes exactly. Where this document and `PROTOCOL.md` differ on byte-level or HTTP details,
@@ -513,7 +514,8 @@ cannot carry a valid header and epoch anyway because only the library produces t
 ## 8. Client library `wds-<version>.js`
 
 One classic script file (ES2020) built from the vendored hash-wasm Argon2id build, `wds-core.js` and `wds-ui.js` (§8.6).
-Current version: 1.0.0, not frozen yet. Served at `https://wiai.uni-bamberg.de/datastore/client/wds-<version>.js` and
+Current version: 1.0.0, released and frozen in round K (SRI
+`sha384-g3jeMjSG9xSOQFOmqsMjPx7D/QJARnaP4loW19dlL1ulkk1B0rVvUpf/cm7m1Kto`, `client/dist/hashes.json` `"frozen": true`). Served at `https://wiai.uni-bamberg.de/datastore/client/wds-<version>.js` and
 `…/wds-<version>.js.sri` (immutable, `Cache-Control: public, max-age=31536000, immutable`, `Access-Control-Allow-Origin: *`,
 `Cross-Origin-Resource-Policy: cross-origin`). Apps include exactly:
 
@@ -566,7 +568,7 @@ await store.migrateLocal({ id, indexedDB, localStorage, map });   // §8.5
 - **Change events.** `onChange` fires after the page's own successful writes (`remote: false`; collection items as `notes/<id>`) and after the focus check (window focus or tab visible again, at most every 15 s) found records or list entries changed elsewhere (`remote: true`); a merge of the list index that brings in items of another device fires it too. A write inside the handler loops. The library shows no "newer versions" notice: the version check catches every real overwrite and the app renders on the event.
 - **Language** comes from `<html lang>` (`de*` German, otherwise English; without it `navigator.language`), read whenever a dialog or notice opens. German formal "Sie". Dialogs name a record by the `title` string of its collection entry when the list is loaded, otherwise "this entry" (never the raw name).
 - **Dialogs** are themeable via CSS custom properties (`--wds-bg`, `--wds-fg`, `--wds-accent`, `--wds-font`, `--wds-radius`, …) and the `wds-` class prefix, no Shadow DOM, light and dark by `prefers-color-scheme`.
-  Every dialog is a modal `<dialog>` opened with `showModal()`: it lives in the browser's top layer, so it opens above the modal dialogs of the app, the browser makes everything below it inert, draws the backdrop and returns the focus, and Escape closes only a dialog that has a close button. A dialog the app removes from the page is put back. The box is reset with `all: initial` so that app CSS for `dialog` cannot change it. Accessibility: labelled by the title, focus returns to the previous element, every input has a label, errors are `role="alert"`, a dialog that waits has `aria-busy="true"`, a dialog is never without a view (it opens as `loading`), a request that does not answer within 30 s (Client option `timeout`, 0 = none, +1 s per 10 KB of upload, three times as long to create or join a vault) fails with `OfflineError` code `timeout`; a write that got no answer is looked up before it is reported, and a dialog that cannot go on shows the view `error` with a `retry` button (`test/dialog-stress.spec.mjs`). The API offers no hook that hands over
+  Every dialog is a modal `<dialog>` opened with `showModal()`: it lives in the browser's top layer, so it opens above the modal dialogs of the app, the browser makes everything below it inert, draws the backdrop and returns the focus, and Escape closes only a dialog that has a close button. A dialog the app removes from the page is put back. The box is reset with `all: initial` so that app CSS for `dialog` cannot change it. Inside the box, `.wds-root *{all:revert}` (the first rule of the sheet) puts every element back to the browser's defaults, so rules of the page on bare elements (`button`, `p`, `body button`) do not reach the dialogs unless they carry `!important`; the library's own rules win over the reset. A page rule with a class, an attribute or a pseudo-class on a tag (`input[type=text]`) is stronger and excludes the library with `:not(:where(.wds-root *))`; that leaves out the descendants of `.wds-root`, and the dialog box, the badge and the notices are pinned with `!important` of their own. `tools/wds-verify` (`sandbox-label-css`) fails on page rules that hide library markup. Accessibility: labelled by the title, focus returns to the previous element, every input has a label, errors are `role="alert"`, a dialog that waits has `aria-busy="true"`, a dialog is never without a view (it opens as `loading`), a request that does not answer within 30 s (Client option `timeout`, 0 = none, +1 s per 10 KB of upload, three times as long to create or join a vault) fails with `OfflineError` code `timeout`; a write that got no answer is looked up before it is reported, and a dialog that cannot go on shows the view `error` with a `retry` button (`test/dialog-stress.spec.mjs`). The API offers no hook that hands over
   the passphrase. (The dialogs run in the app's JavaScript realm, so a malicious app could still read the input; this protects against careless code, not hostile code.)
 - **Notices** are non-interactive status lines: one top-centre popover (`data-wds="notices"`, lines `data-wds-notice=<key>`) with `pointer-events: none` that disappears after about 6 s and is shown again above every new modal dialog. Whatever needs an answer is a dialog: offline with unsaved changes, revoked, a failed migration. Two notices that must not be missed are dialogs with one OK button and no reload (round I): a failed security check (`IntegrityError`, rollback; once per page; `data-wds-view="notice"`, `data-wds="notice-ok"`) and a redeemed invitation (shown once per invitation at unlock).
 - **Sandbox**: a fixed corner badge (`data-wds="sandbox-badge"`, `pointer-events: none`, no page shift), the title prefix "Sandbox: " / "Testumgebung: " and a banner in every dialog (§17).
@@ -942,6 +944,10 @@ filled in at request time). Their public source is the repository https://github
   library version, backups and restore, escrow key compromise.
 - `/datastore/docs/` – index of these pages; `/datastore/export/` – the export tool (§8.3).
 - The privacy notice is not a Markdown page but the server-rendered `/datastore/privacy` (§10).
+- Outside the service (round K): `README.md` for people (problem, solution, approach, getting started, what a migration
+  asks of the developer); `pages/` (`index.html` German, `en.html` English, `style.css`), a static page for end users
+  published by `.github/workflows/pages.yml` at https://uba-psi.github.io/wiai-datastore/ once committed and enabled;
+  `CLAUDE.md` for work on this repository. README and pages carry the author byline (the one form check-public allows).
 
 ## 14. User processes
 
@@ -965,7 +971,7 @@ filled in at request time). Their public source is the repository https://github
 |---|---|---|
 | 1 | Spike: crypto core (envelope, Argon2id, slots, roster signatures, keyring, ECIES) with test vectors; `file://` behaviour | Done: `PROTOCOL.md`, `client/test/vectors.json`; `file://` behaviour covered by the integration tests in Chromium, Firefox, WebKit (§4). Open: Argon2 timing on faculty hardware, real Safari and Edge. |
 | 2 | Server API, SQLite, envelope checks, rate limits, quotas; unittest | Done (`server/wds_server`, `server/tests`). `wds-verify` uses a local copy of the real server instead of a mock mode. |
-| 3 | Library: dialogs, conflicts, sharing, revocation and re-encryption, export; browser tests | Done (`client/src`, `client/test`). Version 1.0.0 not frozen yet. |
+| 3 | Library: dialogs, conflicts, sharing, revocation and re-encryption, export; browser tests | Done (`client/src`, `client/test`). Version 1.0.0 released and frozen (round K). |
 | 4 | `wds-verify` | Done (`tools/wds-verify.mjs`, `tools/lib`, `tools/test`). |
 | 5 | Dashboard (login.psi, de/en), audit, privacy page | Built, tested and deployed; login.psi application registered; first real login pending. |
 | 6 | Escrow tools `wds-keygen`, `wds-recover`; operator documentation | Done; production escrow keys generated and pinned. |
@@ -980,12 +986,13 @@ filled in at request time). Their public source is the repository https://github
   as the only path); no manual key renewal; no "Download both" in the conflict dialog; "Notfallcode" instead of "Wiederherstellungscode";
   fewer dashboard knobs (limits read-only, no admin self-pause, no slug field, no `wds_expert` cookie, two vault-table columns fewer).
   Round J applied all of them (this document describes the state after it).
-- **Next:** a fifth clean-room trial on the API of round J, then freeze 1.0.0 (below).
+- **Next (round K done):** the fifth clean-room trial ran and its fixes are in; 1.0.0 is frozen. Open for the owner: deploy the
+  frozen build, commit `pages/` and `.github/workflows/pages.yml`, enable Pages (source: GitHub Actions), send the announcement.
 - **The hang of the round G trial is not proven.** One of four runs of the trial's own test timed out in `unlock()` after a reload with an
   empty `data-wds-view`; it was not reproduced. The most plausible cause, in the drive code (now `tools/lib/dialog-internals.mjs`), is fixed (IMPLEMENTATION-LOG, round G).
 - **Deferred from round D:** `wds-verify --role read` (testing an app as a read-only member) and a Claude skill/plugin for the service.
-- **Freeze library version 1.0.0** (`node client/build.mjs --freeze`) before the first app embeds its tag; every later
-  change then needs a new version number.
+- **Library 1.0.0 is frozen** (round K): every later change to `client/src` needs a new version number in
+  `client/package.json`; `node client/build.mjs` refuses different bytes for 1.0.0.
 - **Monitoring:** a disk alarm and the uptime check (§12).
 - **Data protection:** entry in the processing register; the privacy page's date (`[privacy] updated`) and the sentence on
   VM backups (`backup_retention_de/en`) are placeholders; a backup retention for the virtual machine versus the 30-day purge and the revocation promise of §2; wording of the escrow notice.

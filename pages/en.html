@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WIAI Datastore: encrypted storage for the faculty’s apps</title>
+<meta name="description" content="How apps of the WIAI faculty store your data encrypted, what you need and what to keep safe.">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="style.css">
+<link rel="alternate" hreflang="de" href="./">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="en.html">WIAI Datastore<small>University of Bamberg, WIAI faculty</small></a>
+    <a class="lang" href="./" hreflang="de" lang="de">Deutsch</a>
+  </div>
+</header>
+<main id="content" class="wrap">
+  <h1>Your app’s data, encrypted on the faculty’s server</h1>
+  <p class="lead">Some apps of the University of Bamberg keep their data in the WIAI Datastore. The app encrypts everything on your device before it is sent. The faculty’s server stores only encrypted data. In daily use, only you and the people you invite can read it.</p>
+  <p>For emergencies the faculty holds a recovery key that can technically decrypt every vault. When and by whom it is used is explained under <a href="#privacy">What the faculty can see</a>.</p>
+  <div class="actions">
+    <a class="button" href="#need">What you need</a>
+    <a class="button secondary" href="#build">Build an app</a>
+  </div>
+
+  <h2 id="need">What you need</h2>
+  <ol class="needs">
+    <li><strong>A join code</strong> You get it from the person who runs the app, and you need it once, to create your vault. A vault is your encrypted storage space in the app.</li>
+    <li><strong>A passphrase of your own</strong> At least 12 characters. Four or more unrelated words work well (“purple elephant marching slowly”). The app rejects very common passphrases and passphrases that appear in known data breaches.</li>
+    <li><strong>Your access sheet</strong> The app shows it as soon as your vault exists. It holds your access ID and your emergency code. Print it or save it, and keep it apart from your computer.</li>
+  </ol>
+  <p>If you were invited into someone else’s vault, you need the invite code instead of the join code. Only owners have an emergency code. If you are an invited person and forget your passphrase, the owner invites you again.</p>
+
+  <h2 id="keep">What to keep safe</h2>
+  <p class="note"><strong>Nobody can reset your passphrase.</strong> The server does not know it. If you lose it, only the emergency code gets you back to your data.</p>
+  <table>
+    <thead><tr><th>What</th><th>What it is for</th><th>Secret?</th></tr></thead>
+    <tbody>
+      <tr><td>Access ID</td><td>Names your vault. You enter it together with your passphrase on a new device.</td><td>No, but keep it with your sheet.</td></tr>
+      <tr><td>Passphrase</td><td>Opens your data. Only in your head or your password manager.</td><td>Yes</td></tr>
+      <tr><td>Emergency code</td><td>Lets the faculty restore access if you lose your passphrase.</td><td>Yes. Keep it apart from your computer.</td></tr>
+    </tbody>
+  </table>
+  <h3>If you forget the passphrase</h3>
+  <p>Contact the person who runs the app, with your access ID and emergency code ready; they pass the request to the operator of the service. The emergency code starts a 72-hour waiting period. During it, your vault shows the request whenever it is unlocked, and you can cancel it if you did not ask for it. After that you get an invite code and choose a new passphrase.</p>
+  <p>Without the emergency code your data cannot be recovered.</p>
+  <h3>On a new device</h3>
+  <p>Open the app and enter your access ID and passphrase. The message “This device is new to your vault.” is normal.</p>
+
+  <h2 id="sharing">Sharing and editing at the same time</h2>
+  <p>Owners share their whole vault: in the app, under <strong>Vault</strong>, choose “Can edit” or “Read only” and create an invite code, which expires after 2 days. <strong>Revoke</strong> ends someone’s access at once; what they already downloaded, they keep.</p>
+  <p>When two devices or people changed the same entry, the app asks before it overwrites anything and offers “Keep theirs” and “Keep mine”. The version you do not keep stays in the history and can be restored.</p>
+
+  <h2 id="privacy">What the faculty can see</h2>
+  <p class="quote">Data is end-to-end encrypted; the faculty holds a recovery key for emergencies.</p>
+  <ul>
+    <li>The server stores only encrypted data. It sees which app you use, how many items you have, how large they are, when they changed and how many people have access (as anonymous entries). It does not see names, texts or files.</li>
+    <li>The faculty keeps a recovery key (escrow key), stored offline by the operator. Whoever holds this key can technically decrypt every vault. It is used only in the recovery procedure (emergency code, 72-hour waiting period), only by the operator of the service, and every use is logged.</li>
+    <li>When you choose a passphrase, your browser sends the first five characters of a checksum of the passphrase to the faculty’s server, which asks the Pwned Passwords service (USA) on your behalf; the service sees neither the passphrase nor your IP address.</li>
+    <li>The app itself sees your data while it runs. Use only apps you trust.</li>
+  </ul>
+  <p>Files you download from an app are not encrypted, the export ZIP with all your data included (in the app under <strong>Vault</strong> › <strong>Export everything</strong>). The details are in the <a href="https://wiai.uni-bamberg.de/datastore/privacy">privacy information</a>.</p>
+
+  <h2 id="build">Build an app</h2>
+  <p>Staff of the university can connect their own apps to the datastore without running a server. The app stays a single HTML file; Claude Code (or another AI assistant) does the programming.</p>
+  <ol>
+    <li>Open the <a href="https://wiai.uni-bamberg.de/datastore/">dashboard</a>, sign in with your university ID and create a new app.</li>
+    <li>Copy the “Text für Claude” (text for Claude) from the dashboard into your conversation with Claude Code.</li>
+    <li>Claude builds the app, or ports your existing one, and tests it.</li>
+    <li>Give the join code from the dashboard to the people who should use the app, with a link to this page.</li>
+  </ol>
+  <p>If the app kept its data only in the browser so far, the new version takes it over the first time its owner opens it and agrees. Tell your users to open the new version the way they opened the old one: the same file in the same place, or the same web address. The storage and limits are enough for ordinary apps; if you need more, ask the operator.</p>
+
+  <h2 id="more">Read more</h2>
+  <ul class="links">
+    <li><a href="https://wiai.uni-bamberg.de/datastore/">Dashboard</a> for staff: create and manage apps</li>
+    <li><a href="https://wiai.uni-bamberg.de/datastore/docs/users.en">Full guide for users</a>, with recovery and taking over old data</li>
+    <li><a href="https://wiai.uni-bamberg.de/datastore/export/">Export tool</a>: all data of a vault, decrypted, as a ZIP file</li>
+    <li><a href="https://wiai.uni-bamberg.de/datastore/privacy">Privacy information</a></li>
+    <li><a href="https://wiai.uni-bamberg.de/datastore/llms.txt">Documentation for Claude</a></li>
+    <li><a href="https://github.com/UBA-PSI/wiai-datastore">Source code on GitHub</a> (MIT licence)</li>
+  </ul>
+</main>
+<footer>
+  <div class="wrap">
+    <p>WIAI Datastore by <a href="https://psi.uni-bamberg.de/">Dominik Herrmann</a>, <a href="https://www.uni-bamberg.de/wiai/">Faculty of Information Systems and Applied Computer Sciences (WIAI)</a>, University of Bamberg.</p>
+    <p>Controller and contact: <a href="https://wiai.uni-bamberg.de/datastore/privacy">privacy information</a> · <a href="https://www.uni-bamberg.de/impressum/">legal notice</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

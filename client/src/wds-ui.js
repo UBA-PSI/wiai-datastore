@@ -749,7 +749,13 @@
     '--_shadow:var(--wds-shadow,0 18px 50px rgba(0,0,0,.35));font-family:var(--_font);font-size:var(--wds-font-size,16px);line-height:1.5;color:var(--_fg)}',
     '@media (prefers-color-scheme:dark){.wds-root{--_bg:var(--wds-bg,#1d2128);--_fg:var(--wds-fg,#e9ecf0);--_muted:var(--wds-muted,#a5afbc);',
     '--_border:var(--wds-border,#434c59);--_accent:var(--wds-accent,#7db0ff);--_accent-fg:var(--wds-accent-fg,#0a1a33);--_danger:var(--wds-danger,#ff9a90);',
-    '--_warn:var(--wds-warn,#f0c36a);--_ok:var(--wds-ok,#78d9a0);--_soft:var(--wds-soft,#272d36)}}.wds-root *,.wds-root *::before,.wds-root *::after{box-sizing:border-box}',
+    '--_warn:var(--wds-warn,#f0c36a);--_ok:var(--wds-ok,#78d9a0);--_soft:var(--wds-soft,#272d36)}}',
+    // Rules of the host page on bare elements (button{width:100%}, p{max-width}, div{padding}, h2{text-transform}, "body button") must not reach the markup of
+    // the dialogs: inside .wds-root every element starts from the browser's defaults (revert). It has the specificity of a class and comes first, so every
+    // rule of this sheet wins over it, and every rule of the page that names only elements loses, unless it is marked !important. (A page rule with a class, an
+    // attribute or a pseudo-class on a tag, such as input[type=text], is stronger: the page scopes it with :not(:where(.wds-root *)). That excludes the
+    // descendants of .wds-root, not the .wds-root elements themselves; the dialog box, the badge and the notices are pinned with !important of their own.)
+    '.wds-root *{all:revert}.wds-root *,.wds-root *::before,.wds-root *::after{box-sizing:border-box}',
     // The dialog is a modal <dialog> (top layer). App CSS for "dialog" (padding, max-width, border, centring with transform, fade-in with
     // opacity, display:flex ...) must not change the box: "all:initial" plus the explicit box below, the critical properties with !important.
     '.wds-root.wds-dialog{all:initial;display:block!important;position:fixed!important;inset:0 0 auto 0!important;',

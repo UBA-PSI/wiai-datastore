@@ -52,7 +52,7 @@ export function renderReport({ appPath, findings, info, strict, target, notTeste
   section('Failures', failed);
   section('Warnings', warned);
   out.push(h(1) + 'All checks', '', '| Check | Result | Details |', '|---|---|---|');
-  for (const f of findings) out.push('| ' + f.title + ' | ' + mark(f) + ' | ' + f.detail.replace(/\|/g, '\\|').replace(/\n/g, '<br>').slice(0, 300) + ' |');
+  for (const f of findings) out.push('| ' + f.title + ' | ' + mark(f) + ' | ' + f.detail.replace(/\|/g, '\\|').replace(/\n/g, '<br>') + ' |');   // the whole detail: a cell cut in the middle of a quoted value or a selector tells nothing
   out.push('');
   if (info && info.durationMs) out.push('Dynamic run: ' + (info.durationMs / 1000).toFixed(1) + ' s, ' + (info.fields || 0) + ' canary field(s), ' + (info.recordWrites || 0) + ' record write(s).', '');
   if (notTestedLines) {

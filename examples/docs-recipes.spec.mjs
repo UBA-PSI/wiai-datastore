@@ -299,28 +299,28 @@ test('collections: the block adds, edits with autosave, lists, notices the other
   await ctx.close();
 });
 
-test('files: add (file first, then the item), download link, delete in reverse order', async ({ browser, stack, md }) => {
+test('files: the Blob as the value of an item (set with an id of your own, get, download link, remove)', async ({ browser, stack, md }) => {
   const files = blockAfter(md, /^## 6\. Modelling$/, 'js', 1);
   const download = blockAfter(md, /^## 6\. Modelling$/, 'js', 2);
-  const url = harness(md, stack, { recipe: files + '\n' + download, ret: ['photos', 'addPhoto', 'deletePhoto', 'downloadFile'], scope: stack.scope });
+  const url = harness(md, stack, { recipe: files + '\n' + download, ret: ['files', 'addFile', 'removeFile', 'downloadFile'], scope: stack.scope });
   const ctx = await newContext(browser);
   const page = await open(ctx, url);
   await openVault(page, stack);
   await page.evaluate(() => window.__unlock);
-  await page.evaluate(async () => { window.R = await window.__recipe(store, {}); await R.photos.load(); });
-  const itemId = await page.evaluate(() => R.addPhoto(new File([new Uint8Array([1, 2, 3, 4])], 'cat.png', { type: 'image/png' })));
-  const item = await page.evaluate(() => R.photos.items()[0]);
-  expect(item.id).toBe(itemId);
-  expect(item.meta.name).toBe('cat.png');
-  expect(item.meta.file).toMatch(/^[0-9a-f]{8}-cat\.png$/);
-  const stored = await page.evaluate(async (n) => { const b = await store.get('files/' + n); return { type: b.type, bytes: [...new Uint8Array(await b.arrayBuffer())] }; }, item.meta.file);
+  await page.evaluate(async () => { window.R = await window.__recipe(store, {}); await R.files.load(); });
+  const id = await page.evaluate(() => R.addFile(new File([new Uint8Array([1, 2, 3, 4])], 'cat.png', { type: 'image/png' })));
+  expect(id).toMatch(/^[0-9a-f]{8}-cat\.png$/);
+  const item = await page.evaluate(() => R.files.items()[0]);
+  expect(item).toMatchObject({ id, meta: { name: 'cat.png', type: 'image/png' } });
+  const stored = await page.evaluate(async (i) => { const b = await R.files.get(i); return { type: b.type, bytes: [...new Uint8Array(await b.arrayBuffer())] }; }, id);
   expect(stored).toEqual({ type: 'image/png', bytes: [1, 2, 3, 4] });          // the stored MIME type is kept
+  expect(await page.evaluate(async (i) => (await store.get('files/' + i)).size, id)).toBe(4);   // the item is the record files/<id>: one write, no second record
   const dl = page.waitForEvent('download');
-  await page.evaluate((n) => R.downloadFile(n, 'my cat.png'), item.meta.file);
+  await page.evaluate((i) => R.downloadFile(i, 'my cat.png'), id);
   expect((await dl).suggestedFilename()).toBe('my cat.png');
-  await page.evaluate((it) => R.deletePhoto(it), item);
-  expect(await page.evaluate(() => R.photos.items().length)).toBe(0);
-  expect(await page.evaluate((n) => store.get('files/' + n), item.meta.file)).toBeUndefined();
+  await page.evaluate((i) => R.removeFile(i), id);
+  expect(await page.evaluate(() => R.files.items().length)).toBe(0);
+  expect(await page.evaluate((i) => store.get('files/' + i), id)).toBeUndefined();
   await noProblems(page);
   await ctx.close();
 });
@@ -399,7 +399,7 @@ test('the library dialog opens above a modal dialog of the app, as section 4 say
 // ---------------------------------------------------------------------------------------------------------------------------
 // tests: porting.md
 
-test('porting.md section 3: the import of an old export keeps the ids; a second import neither doubles nor overwrites what was changed since', async ({ browser, stack, md, porting }) => {
+test('porting.md section 3: the import of an old export keeps the old key (origin); a second import neither doubles nor overwrites what was changed since', async ({ browser, stack, md, porting }) => {
   const recipe = blockAfter(porting, /^## 3\. Importing an old export file$/, 'js');
   const url = harness(md, stack, { recipe, ret: ['notes', 'importOldExport'], scope: stack.scope });
   const ctx = await newContext(browser);
@@ -411,12 +411,12 @@ test('porting.md section 3: the import of an old export keeps the ids; a second 
   expect(bad).toContain('not an export of the old version');
   const old = { notes: [{ id: 12, title: 'twelve', text: 'a' }, { id: 'three', title: 'three', text: 'b' }] };
   expect(await page.evaluate((o) => R.importOldExport(new File([JSON.stringify(o)], 'old.json')), old)).toBe(2);
-  await page.evaluate(async () => { await R.notes.get('old-12'); await R.notes.set('old-12', { title: 'twelve', text: 'changed after the import' }); });
+  await page.evaluate(async () => { const n = await R.notes.get('old-12'); n.text = 'changed after the import'; await R.notes.set('old-12', n); });
   expect(await page.evaluate((o) => R.importOldExport(new File([JSON.stringify(o)], 'old.json')), old)).toBe(2);          // again: no conflict, no copies, nothing overwritten
   const kept = await page.evaluate(async () => { await R.notes.load(); return R.notes.items().map((i) => [i.id, i.meta.title]).sort(); });
   expect(kept).toEqual([['old-12', 'twelve'], ['old-three', 'three']]);
-  expect(await page.evaluate(() => R.notes.get('old-12'))).toEqual({ title: 'twelve', text: 'changed after the import' });
-  expect(await page.evaluate(() => R.notes.get('old-three'))).toEqual({ title: 'three', text: 'b' });
+  expect(await page.evaluate(() => R.notes.get('old-12'))).toEqual({ origin: '12', title: 'twelve', text: 'changed after the import' });
+  expect(await page.evaluate(() => R.notes.get('old-three'))).toEqual({ origin: 'three', title: 'three', text: 'b' });
   await expect(page.locator('dialog[data-wds-view="conflict"]')).toHaveCount(0);
   await noProblems(page);
   await ctx.close();
@@ -534,6 +534,33 @@ async function sandboxVault(page) {
   await page.evaluate(() => window.__unlock);
   expect(await page.evaluate(() => store.status().sandbox)).toBe(true);
 }
+
+test('porting.md sections 3 and 4 together: a person who migrates the browser data and then imports an old backup of it gets no note twice, even after one was edited', async ({ browser, stack, md, porting }) => {
+  const recipe = blockAfter(porting, /^## 3\. Importing an old export file$/, 'js') + '\n' + blockAfter(porting, /^## 4\. Data that is still in the browsers of existing users$/, 'js');
+  const url = harness(md, stack, { recipe, ret: ['notes', 'importOldExport', 'result'], scope: stack.scope, extraHead: '<script>' + OLD_SEED + '</script>' });
+  const ctx = await newContext(browser);
+  const page = await open(ctx, url);
+  if (!(await idbAvailable(page))) test.skip(true, 'this engine has no IndexedDB for file:// pages');
+  await openVault(page, stack);
+  await page.evaluate(() => window.__unlock);
+  await page.evaluate(() => seedOld());
+  await startOld(page);
+  await answerQuestion(page);
+  expect((await finishOld(page)).result.status).toBe('migrated');
+  const st = await vaultOfOld(page);
+  expect(st.notes.map((n) => n.title)).toEqual(['Kickoff', 'Plan']);
+  // the person edits the migrated note (the title is what a list and a content match would use) ...
+  await page.evaluate(async () => { await R.notes.load(); const n = R.notes.items().find((i) => i.meta.title === 'Kickoff'); const v = await R.notes.get(n.id); v.title = 'Kickoff (edited)'; await R.notes.set(n.id, v); });
+  // ... and imports the old backup of the same data: the old keys 1 and 2 are the migrated rows, 3 is new
+  const old = { notes: [{ id: 1, title: 'Kickoff', text: 'first words' }, { id: 2, title: 'Plan', text: 'second words' }, { id: 3, title: 'Third', text: 'x' }] };
+  await page.evaluate((o) => R.importOldExport(new File([JSON.stringify(o)], 'old.json')), old);
+  const after = await page.evaluate(async () => (await R.notes.getAll()).map((n) => [n.value.origin, n.value.title]).sort());
+  expect(after).toEqual([['1', 'Kickoff (edited)'], ['2', 'Plan'], ['3', 'Third']]);
+  await expect(page.locator('dialog[data-wds-view="conflict"]')).toHaveCount(0);
+  await noProblems(page);
+  await ctx.close();
+});
+
 
 test('porting.md, the migrateLocal block in the sandbox: the data is copied and the old data is kept', async ({ browser, stack, md, porting }) => {
   const url = oldUrl(md, porting, stack, { scope: SANDBOX_ID, origin: stack.sandbox.origin });

@@ -63,7 +63,7 @@ Every call that touches data unlocks first (the library's dialog: create a vault
 | `await store.get(name)` | The JSON value, or a `Blob` (stored MIME type kept) for bytes; `undefined` when missing. Asks the server every time. The version it returns is what the next save of that record builds on: render lists from `items()`, and do not `get` a record that a form shows from `onChange` (the one exception is the reload of an open item named with `remote: true` when nothing was typed, section 12). An autosave editor with unsaved text keeps its base: its next save meets the other version in the dialog. |
 | `await store.set(name, value, { mime })` | Saves a JSON value, `Blob`, `File`, `ArrayBuffer` or `Uint8Array` (bytes). Resolves `{ name, version, size, resolution, value? }`; `resolution` is `saved`, `mine`, `theirs` or `merged` (section 7), `value` is what is stored now for `theirs`/`merged`. `set` on an existing record this page has not read is a conflict (dialog or `onConflict`): read the record, show it, then save; replacing blind is the exception. |
 | `await store.remove(name)` | `{ name, deleted, resolution, value? }`; the deletion stays in the history. |
-| `store.collection(prefix, { meta })` | A list of records with an index (section 6); `add` and `set` take `{ meta, mime }`, an explicit `meta` replaces the `meta` function. |
+| `store.collection(prefix, { meta })` | A list of records with an index (section 6); `add` and `set` take `{ meta, mime }`, an explicit `meta` replaces the `meta` function. A meta over 512 bytes of JSON is a `UsageError`: `add` and `set` reject and an autosave goes to `error`; nothing is written and nothing is cut, so shorten the fields in the `meta` function. |
 | `store.autosave(name, getState, opts)` | The handle for editors (below). |
 | `store.onChange(fn)` | `fn({ names, remote })` after this page's own successful writes (`remote: false`) and when the vault holds something other than this page shows (`remote: true`): the window got focus and the library found records or list entries changed elsewhere, or an autosave lost a conflict (the other version won, or you merged). `names` are record names (`notes/<id>`). Render from it. One handler per page: a second `onChange(fn)` is a `UsageError`, `onChange(null)` removes it. A write inside the handler fires it again: do not write there. An item that is open in an editor and named with `remote: true`: reload and show it unless the person has typed since (the saver's status is not `dirty` or `saving`); section 12 shows it. |
 | `store.onConflict(fn)` | Decide conflicts in code (section 7); one handler per page. |
@@ -72,11 +72,11 @@ Every call that touches data unlocks first (the library's dialog: create a vault
 | `await store.lock()` | See "Lock". |
 | `await store.migrateLocal(opts)` | Takes over the old data of an earlier local version ([porting.md]({{base}}/docs/porting.md)). |
 
-**Lock.** `store.lock()`, a revoked access and an expired session all end the same way: the library saves what is pending (up to 8 s) and reloads the page, so the app starts again at the top and nothing of the vault stays on screen. An expired session first shows the unlock dialog above the page; pending writes continue after it. Offline, a dialog offers a backup download of the unsaved values, then "Lock anyway". The page is emptied before it reloads, so no typed text can come back into a field. What does not run through `autosave` or a collection (a form with a Save button) is lost when the page locks: let forms save through `autosave`. There is nothing to register for lock or unlock, and no state to clear.
+**Lock.** `store.lock()`, a revoked access and an expired session all end the same way: the library saves what is pending (up to 8 s) and reloads the page, so the app starts again at the top and nothing of the vault stays on screen. An expired session first shows the unlock dialog above the page; pending writes continue after it. Offline, a dialog offers a backup download of the unsaved values, then "Lock anyway". The page is emptied before it reloads, so no typed text can come back into a field. What does not run through `autosave` or a collection (a form with a Save button) is lost when the page locks: let editors save through `autosave`. A form that validates before it saves (required fields, a unique number) may keep its Save button and `col.set`. There is nothing to register for lock or unlock, and no state to clear.
 
 **Role and language.** While unlocked, `<html data-wds-role="read|write|owner">` is set: hide edit controls with `[data-wds-role="read"] .edit { display: none }`; a read member that writes anyway gets an `AuthError` (`forbidden`). The dialogs follow `<html lang>` (`de…` German, else English): set it to the app's language.
 
-**The library's dialogs and yours.** Library dialogs are modal `<dialog class="wds-dialog">` elements that open above your own modal dialogs; select yours with `dialog:not(.wds-dialog)` and never style or close the library's.
+**The library's dialogs and yours.** Library dialogs are modal `<dialog class="wds-dialog">` elements that open above your own modal dialogs; select yours with `dialog:not(.wds-dialog)` and never style or close the library's. Rules of your stylesheet on bare elements (`button`, `input`, `table`, `*`, `body button`) do not reach the dialogs, because inside the library's markup every element starts from the browser's defaults. A rule with `!important`, or with a class, an attribute or a pseudo-class on a tag (`input[type=text]`, `button:hover`), can: write it as `input[type=text]:not(:where(.wds-root *))`. That keeps the rule away from everything inside the library's markup; the dialog box, the badge and the notices are pinned by the library itself.
 
 ### Autosave
 
@@ -121,27 +121,24 @@ await notes.remove("2026-ws");                       // item and list entry
 ```
 
   `col.set` follows the rule of `store.set`: on an existing item this page has not read it is a conflict; read it, show it, then save. Sort by a meta field (the list comes back in the order of adding). A collection of a few thousand items is the limit, because every list change uploads the whole index. A failed list write stays queued in the library and is retried on the next write and on focus. A read member can load and read. `getAll()` downloads every item: not for files.
-- **Files.** A file is a record of bytes. Write the file first, then the item that names it (meta `{ file: name }`); delete in reverse order (the item first), so that a failure in the middle leaves at worst a file nothing names, never an item that points to nothing:
+- **Files.** A file is the `Blob` value of an item in a collection of its own; the meta says what the list shows (name, type). That is one write, so no file exists without its list entry. Whatever else belongs to the file (a caption, the note it is attached to) goes into the meta or into an item of yours that holds the file's id:
 
 ```js
-const photos = store.collection("photos/");
+const files = store.collection("files/");
 
-async function addPhoto(file) {
-  const id = crypto.randomUUID().slice(0, 8) + "-" + file.name;           // the ending stays in the name
-  await store.set("files/" + id, file);                                      // 1. the file
-  return (await photos.add({ caption: "" }, { meta: { file: id, name: file.name } })).id;   // 2. the item
+async function addFile(file) {
+  const id = crypto.randomUUID().slice(0, 8) + "-" + file.name;           // the ending stays in the id
+  await files.set(id, file, { meta: { name: file.name, type: file.type } });
+  return id;
 }
-async function deletePhoto(item) {                                          // item: { id, meta }
-  await photos.remove(item.id);                                             // 1. the item
-  await store.remove("files/" + item.meta.file);                            // 2. the file
-}
+const removeFile = (id) => files.remove(id);                              // the item and its bytes
 ```
 
   Open or download a stored file with a link that carries `download` (the click saves it; the file is not encrypted any more, say so next to the button):
 
 ```js
-async function downloadFile(name, shownName) {
-  const blob = await store.get("files/" + name);                // a Blob with the stored type
+async function downloadFile(id, shownName) {
+  const blob = await files.get(id);                             // a Blob with the stored type, or undefined
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: shownName });
   document.body.append(a);
   a.click();
@@ -150,7 +147,7 @@ async function downloadFile(name, shownName) {
 }
 ```
 
-  To show a file in a new tab instead, call `window.open("", "_blank")` inside the click, before the first `await`, and set `w.location.href` to the blob URL when the bytes arrive (after an `await` the popup blocker refuses it). Show a missing file as "attachment no longer available". Never write a clean-up of files that no item names: a partly loaded list makes live files look unused.
+  To show a file in a new tab instead, call `window.open("", "_blank")` inside the click, before the first `await`, and set `w.location.href` to the blob URL when the bytes arrive (after an `await` the popup blocker refuses it). Show a missing file as "attachment no longer available". An image: `img.src = URL.createObjectURL(blob)` (the policy allows `img-src blob:`). Remove a note's files together with the note (`files.remove(id)`); never sweep files whose note seems missing, because a partly loaded list makes live files look unused.
 - **IDs** come from the collection or from `crypto.randomUUID().slice(0, 8)`; never derive them from text that can change.
 - **Settings** for everyone who shares the vault are one small record `settings`; personal preferences stay in localStorage (section 5).
 - The library has no user identity. An app that needs "booked by" asks for a name and stores it in the item.

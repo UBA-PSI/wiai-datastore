@@ -1120,3 +1120,55 @@ The whole-construct review (Opus) found that the result holds: no security regre
 A fifth clean-room trial against the API of round J (the sandbox, `llms.txt` and the guides only), then freeze library version 1.0.0 (`node client/build.mjs --freeze`) before the first app embeds its tag.
 
 Nothing committed or deployed.
+
+
+## Round K: fifth trial, docs for people, release 1.0.0
+
+### Trial result
+
+The fifth clean-room trial ran against the API of round J (the sandbox, `llms.txt` and the guides only). Its friction points were documentation gaps, not missing features; they are fixed below (docs, one library CSS rule, three wds-verify messages). No new option or feature came out of it.
+
+### What changed
+
+- Docs after the latest trial: `integration.md` (a collection meta over 512 bytes is a `UsageError`; forms that validate may keep a Save button; files are the Blob items of a collection of their own, one write; the dialogs and the page CSS), `porting.md` (the `origin` field shared by the take-over and the import of an old export, array keys and suffixes in `ref`, when `map` runs).
+- Library: `.wds-root *{all:revert}` comes first in the style sheet, so rules of the page on bare elements do not reach the dialogs. Rebuilt, not frozen: SRI `sha384-g3jeMjSG9xSOQFOmqsMjPx7D/QJARnaP4loW19dlL1ulkk1B0rVvUpf/cm7m1Kto` (client/dist, tools/test-apps/{good,bad}, examples/zeit-notizen/index.html).
+- `wds-verify`: the reload check names the values that did not come back; the report cuts no detail; the `sandbox-label-css` hint separates rules for the app's own elements (exclude the library) from rules that name the library (remove).
+- Public face: README in problem, solution, approach, getting-started order; `pages/` (German and English user page, GitHub Pages workflow `.github/workflows/pages.yml`); `CLAUDE.md`; the byline "Dominik Herrmann, Faculty WIAI, University of Bamberg" in README and pages. `scripts/check-public.sh` allows exactly that byline and the host `psi.uni-bamberg.de` (test in `tools/test/check-public.test.mjs`).
+- The announcement mail (German and English) was written; its two placeholders (contact, name) are open.
+
+### Review fixes of this round
+
+- porting.md: copy a preference in `map` only when the app's own key is not set yet (`map` runs again after a decline); the key must not match the `migrateLocal` list.
+- integration.md: remove a note's files together with the note, never sweep files whose note seems missing; the `!important` caveat and the note that `:not(:where(.wds-root *))` leaves out the `.wds-root` elements themselves (dialog box, badge, notices), which the library pins itself. Same in the comment of wds-ui.js and in PLAN.md section 8.1.
+- New test in `migrate.spec.mjs`: an array key, `ref(key, source) + "-p1"`, and `map` having run for every row before the question.
+- Pages: invited members need an invite code and have no emergency code (they are invited again); the lead no longer suggests that the faculty cannot read vaults (the recovery key can, technically, only in the recovery procedure); step 3 without tool names; the header wraps at 360 and 390 px; the footer links to the privacy information for controller and contact. README: the escrow sentence says that the longer texts state the decryption ability; the shell block is introduced as something Claude runs.
+- Announcement: limits are per vault (200 MB) and 50 vaults per app, invited people need none; the official privacy sentence is quoted word for word and the recovery key is described by the procedure, not by "on request of the person" (anyone with the emergency code can start it); the audience is "all staff of the university, mainly the faculty", as on the pages; the English version is four short paragraphs.
+
+### Release: library 1.0.0 frozen
+
+Rebuilt with the escrow pins recorded in `hashes.json` (`jPpQPgYB…`, `tVvmpc-8…`; no retired sets) and `--freeze` (not `--force`): `node client/build.mjs --freeze --escrow-pins=…`. The bytes did not change from the build of the library comment edit earlier in this round, so the frozen SRI is
+
+`sha384-g3jeMjSG9xSOQFOmqsMjPx7D/QJARnaP4loW19dlL1ulkk1B0rVvUpf/cm7m1Kto` (sha256 `5ca0b047…a414d4`, 377657 bytes)
+
+and `client/dist/hashes.json` says `"frozen": true`. The three places that carry the hash (examples/zeit-notizen/index.html, tools/test-apps/{good,bad}/index.html) already had it; the served docs fill the tag in at request time. wds-verify's "Library version released" info no longer fires for 1.0.0, and integration.md's "Library files never change once released" is now true. `scripts/test-client.sh` rebuilds without `--freeze` and keeps the flag (same bytes). The production service still serves the earlier, unfrozen 1.0.0 build until the next deploy.
+
+### Rejected or not done
+
+- Not done, needs the owner: nothing is committed or pushed. https://uba-psi.github.io/wiai-datastore/ will 404 until `pages/` and `.github/workflows/pages.yml` are committed to main and Pages is enabled (source: GitHub Actions); check `/` and `/en.html` before sending the mail. [Kontakt] and [Name] in the announcement are still placeholders. The frozen build is not deployed yet.
+- Rejected: (1) an id over 200 characters with `old.id + '-p1'` is an existing edge case, no new option. (2) The extra line "where to find the person who runs the app": the pages already say it is the person who handed out the join code, and what an app shows about its operator is the app's choice (I could not verify that apps show it). (3) The `:not(.wds-root, .wds-root *)` recommendation: I kept `:not(:where(.wds-root *))` because the static check and its tests recognise that form, and documented that the `.wds-root` elements are pinned by the library itself.
+- The library comment edit changed the bytes of the unfrozen 1.0.0 build (SRI updated in all three consumers) before the freeze; the freeze came before the first app embeds the tag.
+- Authorship appears in README and both pages as Dominik Herrmann, Faculty WIAI, University of Bamberg, linked to psi.uni-bamberg.de and uni-bamberg.de/wiai/; check-public now whitelists only that byline form.
+
+### Test counts (after the freeze, all suites one after the other)
+
+| Suite | Result |
+|---|---|
+| `scripts/test-server.sh` | 512 tests OK |
+| `scripts/test-client.sh` | 129 node tests OK, 82 Playwright cases passed (Chromium) |
+| `scripts/test-tools.sh` | 108 passed |
+| `scripts/test-integration.sh` | 164 passed, 4 skipped (Chromium, Firefox, WebKit) |
+| `scripts/test-examples.sh` | 30 passed (Chromium) |
+| `scripts/check-public.sh` | clean (172 files) |
+| `wds-verify examples/zeit-notizen/index.html --target mock --hashes client/dist/hashes.json` | 32 passed, 0 failed, 0 warnings |
+
+Nothing committed or deployed.

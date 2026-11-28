@@ -180,3 +180,38 @@ test('a notice on a 390 px screen stays inside the screen', async ({ browser }) 
   expect(box.x + box.width).toBeLessThanOrEqual(390);
   await ctx.close();
 });
+
+// What a page with an existing stylesheet does: rules on bare elements. They must not reach the dialogs (the library resets every element inside .wds-root);
+// a rule of a class, an attribute or a pseudo-class on a tag is stronger and not covered (integration.md, section 4).
+const BARE = 'button{width:100%;height:3rem;margin:.5rem;text-transform:uppercase;letter-spacing:.2em;box-shadow:0 2px 4px #000}' +
+  'p{max-width:8em;text-align:justify}div{padding:9px;border:1px dashed red}h2,h3{text-transform:uppercase;color:red;border-bottom:1px solid red}' +
+  'body button{background:#06c;color:#fff}ul{padding-left:3rem}li{display:list-item;margin:.5rem}label{display:block;text-transform:uppercase}';
+test('rules of the page on bare elements (button, p, div, h2, "body button") do not reach the vault dialog', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+  const page = await openApp(ctx, w, { page: writePage('bare.html', { css: BARE }) });
+  await mockHibp(page);
+  await createVaultViaUi(page);
+  await page.evaluate(() => { window.vaultP = store.openVault(); });
+  await expect(dialog(page).getByRole('heading', { name: 'People with access' })).toBeVisible();
+  const r = await page.evaluate(() => {
+    const dlg = document.querySelector('.wds-dialog'), box = dlg.getBoundingClientRect();
+    const all = (sel) => [...dlg.querySelectorAll(sel)];
+    const x = dlg.querySelector('.wds-x').getBoundingClientRect();
+    return {
+      closeWidth: x.width, closeRight: x.right - box.right, dialogWidth: box.width,
+      upper: all('button,h2,h3,label').filter((e) => getComputedStyle(e).textTransform !== 'none').length,
+      shadows: all('button').filter((e) => getComputedStyle(e).boxShadow !== 'none').length,
+      narrowP: all('p').filter((e) => getComputedStyle(e).maxWidth !== 'none').length,
+      redTitle: all('h2,h3').filter((e) => getComputedStyle(e).color === 'rgb(255, 0, 0)').length,
+      dashed: all('div').filter((e) => getComputedStyle(e).borderTopStyle === 'dashed').length,
+      blueButtons: all('.wds-btn:not(.wds-btn-primary):not(.wds-btn-danger)').filter((e) => getComputedStyle(e).backgroundColor === 'rgb(0, 102, 204)').length,
+    };
+  });
+  expect(r.closeWidth).toBeLessThan(60);                    // the x button is not a full-width bar
+  expect(r.closeRight).toBeLessThanOrEqual(0);
+  expect(r.dialogWidth).toBeGreaterThan(400);
+  expect(r).toMatchObject({ upper: 0, shadows: 0, narrowP: 0, redTitle: 0, dashed: 0, blueButtons: 0 });
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.vaultP);
+  await ctx.close();
+});

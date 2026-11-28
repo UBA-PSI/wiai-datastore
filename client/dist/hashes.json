@@ -1,14 +1,14 @@
 {
   "1.0.0": {
     "file": "wds-1.0.0.js",
-    "sri": "sha384-LTA6dE8HFduJSNkQxykdLMoy9ny4WPHx+MoS3SlKGuihQS2LSyYzM+96F4Sswe2e",
-    "sha256": "be0cf8d124c3a6b89b03e9449f395186ed4eb556278b21f1da4fa03d635c211d",
-    "bytes": 376840,
+    "sri": "sha384-g3jeMjSG9xSOQFOmqsMjPx7D/QJARnaP4loW19dlL1ulkk1B0rVvUpf/cm7m1Kto",
+    "sha256": "5ca0b047f1cc180f28ce4d9acbfbebc2dd2927d2850e5544ff2dad4221a414d4",
+    "bytes": 377657,
     "escrow_pins": [
       "jPpQPgYBsi1_jbhpXomvO_qDGg6B_oqL8t8qCEU7AAg",
       "tVvmpc-8Du0iPnpniKhKa3vmXgL4uJ0atqDP6dOY1ic"
     ],
     "retired_escrow": [],
-    "frozen": false
+    "frozen": true
   }
 }

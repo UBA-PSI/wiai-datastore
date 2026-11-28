@@ -139,7 +139,35 @@ export function cspBroaderThan(policy, template) {
 
 // ---- CSS that hides the library's dialogs and the sandbox label ----
 // Rules whose selector names the library's markup (the .wds- classes, [data-wds...] attributes) and whose declarations touch display,
-// visibility or opacity. A simple scan of the rule blocks, nested at-rules included; not a CSS parser.
+// visibility or opacity. A simple scan of the rule blocks, nested at-rules included; not a CSS parser. A selector that excludes the
+// library, such as button:not(:where(.wds-root *)) or :not(.wds-root *), does not name it: every :not(...) that mentions the library is
+// cut out of the selector (each part of a list on its own) before it is looked at.
+const LIBRARY_REF = /\.wds-|\[data-wds(?!-verify|-role)/;
+function splitList(selector) {
+  const parts = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i];
+    if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth--;
+    else if (c === ',' && depth === 0) { parts.push(selector.slice(from, i)); from = i + 1; }
+  }
+  parts.push(selector.slice(from));
+  return parts;
+}
+function withoutLibraryExclusions(part) {
+  let out = '', i = 0;
+  while (i < part.length) {
+    if (part.startsWith(':not(', i)) {
+      let j = i + 5, depth = 1;
+      while (j < part.length && depth > 0) { if (part[j] === '(') depth++; else if (part[j] === ')') depth--; j++; }
+      if (LIBRARY_REF.test(part.slice(i, j))) { i = j; continue; }
+    }
+    out += part[i++];
+  }
+  return out;
+}
+export function namesLibrary(selector) { return splitList(selector).some((p) => LIBRARY_REF.test(withoutLibraryExclusions(p))); }
 export function hidingRules(styleTexts) {
   const out = [];
   for (const css of styleTexts) {
@@ -149,7 +177,7 @@ export function hidingRules(styleTexts) {
     while ((m = re.exec(clean))) {
       const selector = m[1].trim();
       if (selector.startsWith('@')) continue;
-      if (!/\.wds-|\[data-wds(?!-verify|-role)/.test(selector)) continue;   // [data-wds-role] is the attribute the app styles to hide edit controls
+      if (!namesLibrary(selector)) continue;   // [data-wds-role] is the attribute the app styles to hide edit controls
       if (!/(^|[;\s])(display|visibility|opacity)\s*:/i.test(m[2])) continue;
       out.push(selector.replace(/\s+/g, ' ').slice(0, 80));
     }
@@ -335,7 +363,7 @@ export function staticChecks(html, known, { readme = '' } = {}) {
   if (html.includes(SANDBOX_SCOPE)) add('sandbox-id', 'fail', 'Sandbox scope ID in the app', 'The page contains the sandbox scope ID "' + SANDBOX_SCOPE + '": this file would store its users\' data in the sandbox, where everything is deleted every night. Use the app\'s own scope ID. To test against the sandbox without editing the file, use wds-verify --target sandbox (or --sandbox-copy).');
   else add('sandbox-id', 'pass', 'No sandbox scope ID in the app', '');
   const hiding = hidingRules(tags.filter((t) => t.name === 'style').map((t) => t.content || ''));
-  if (hiding.length) add('sandbox-label-css', 'fail', 'CSS hides the library\'s dialogs', 'The style sheet changes display, visibility or opacity of the library\'s own markup (' + hiding.slice(0, 4).join('; ') + '). That includes the sandbox label, which must stay visible, and the dialogs people need to unlock their data. Remove these rules.');
+  if (hiding.length) add('sandbox-label-css', 'fail', 'CSS hides the library\'s dialogs', 'The style sheet changes display, visibility or opacity of the library\'s own markup (' + hiding.slice(0, 4).join('; ') + '). That includes the sandbox label, which must stay visible, and the dialogs people need to unlock their data. Remove these rules. A rule meant for your own elements that also catches the library\'s: exclude the library with a selector ending in :not(:where(.wds-root *)); a rule that names a .wds- class or [data-wds] attribute has to go.');
   if (usesMigrateLocal(code)) add('migrate-local', 'info', 'Old data: store.migrateLocal', 'The app calls store.migrateLocal: the library copies the old browser data into the vault and, at the next start, asks whether to delete it (never in the sandbox). With a "seed" in wds-verify.json the run tests it (porting.md, section 5).');
   const hand = handStorage(code);
   if (hand.length) add('hand-storage', 'warn', 'Browser storage of the app\'s own', 'The code uses ' + hand.join(', ') + '. An app keeps its data in the vault; the old data of a local-only version is taken over by store.migrateLocal (porting.md) and nothing else reads or deletes it. Only a personal preference chosen from a fixed list may stay in localStorage, under the app\'s own key. Never localStorage.clear(): it deletes the items of the library, too.');

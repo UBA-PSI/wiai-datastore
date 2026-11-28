@@ -59,6 +59,13 @@ test('onerror fallback: the text of the documentation and a message in the langu
   assert.equal(onerrorState('').state, 'missing');
 });
 
+test('the table of the report holds every detail whole: a long one is not cut in the middle of a quoted value or a selector', () => {
+  const detail = '3 of 4 typed value(s) are visible again. Not visible again: ' + Array.from({ length: 6 }, (_, i) => '#field-' + i + ' ("WDSCANARY 89f5e91' + i + ' and more text")').join(', ') + '.';
+  assert.ok(detail.length > 300);
+  const text = renderReport({ appPath: '/x/app.html', findings: [{ id: 'reload', level: 'pass', title: 'Data after reload', detail }], info: {}, strict: false, notTestedLines: [] });
+  assert.ok(text.split('\n').some((l) => l.startsWith('| Data after reload | pass | ' + detail + ' |')));
+});
+
 test('--heading-level moves the headings of the report so that it can be pasted under a heading of a README', async () => {
   const findings = [{ id: 'a', level: 'pass', title: 'Fine', detail: '' }, { id: 'w', level: 'warn', title: 'Some warning', detail: 'not good' }, { id: 'f', level: 'fail', title: 'Broken', detail: 'x' }];
   const headings = (text) => text.split('\n').filter((l) => /^#{1,6} /.test(l));
@@ -314,6 +321,30 @@ test('static: CSS that hides the library (display, visibility, opacity on .wds- 
   assert.deepEqual(hidingRules(['.wds-root{display:none}.b{color:red}']), ['.wds-root']);
   assert.deepEqual(hidingRules(['[data-wds-role="read"] .edit { display: none }']), []);   // the documented way to hide edit controls for read members
   assert.deepEqual(hidingRules(['[data-wds-role="read"] .wds-dialog { display: none }']), ['[data-wds-role="read"] .wds-dialog']);
+});
+
+test('static: a CSS rule whose selector excludes the library does not hide it; a rule that also names the library does', () => {
+  const css = (rule) => check(variant(good(), '</style>', rule + '\n</style>'));
+  for (const rule of [
+    ':is(button,label.btn):not(:where(.wds-root *)){display:inline-block;margin:0}',
+    ':is(button,label.btn):not(:where(.wds-root *)):disabled{opacity:.7}',
+    'button:not(.wds-root *){display:block}',
+    'button:not(:where(.wds-root *)) , a:not(:where(.wds-root *)) { opacity: .5 }',
+    'dialog:not(.wds-dialog){display:flex;opacity:.9}',
+    '@media (max-width:40rem){input:not(:where(.wds-root *)){display:block}}',
+  ]) {
+    assert.equal(level(css(rule), 'sandbox-label-css'), undefined, rule);
+  }
+  for (const rule of [
+    'button:not(:where(.wds-root *)), .wds-dialog { display: none }',           // one part of the list names the library
+    '.wds-root :not(.wds-x) { display: none }',                                 // the exclusion does not remove the library itself
+    '[data-wds="sandbox-badge"]:not(.a) { opacity: 0 }',
+    '.wds-dialog:not(:where(.wds-root *)) { display: none }',                   // the rule is about the library whatever it excludes
+  ]) {
+    assert.equal(level(css(rule), 'sandbox-label-css'), 'fail', rule);
+  }
+  assert.deepEqual(hidingRules([':is(button,label.btn):not(:where(.wds-root *)){display:inline-block}']), []);
+  assert.deepEqual(hidingRules(['a:not(:where(.wds-root *)),.wds-root{opacity:0}']), ['a:not(:where(.wds-root *)),.wds-root']);
 });
 
 test('static: indexedDB and deleting from localStorage in the app warn; a preference in localStorage and the options of migrateLocal do not', () => {
