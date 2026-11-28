@@ -6,6 +6,7 @@ import re
 
 from starlette.responses import Response
 
+from . import daystates
 from .auth import reverify
 from .db import transaction
 from .errors import ApiError, bad_request, not_found
@@ -22,13 +23,19 @@ VERSION_RE = re.compile(r"[1-9][0-9]{0,15}")
 WRITERS = ("owner", "write")
 
 
-def prune_record(conn, vault_id: str, record_id: str, keep: int, now: int) -> int:
-    """Drop versions beyond the newest `keep`, except those younger than the floor. Returns freed bytes."""
+def prune_record(conn, vault_id: str, record_id: str, keep: int, now: int, days: int = 0) -> int:
+    """Drop versions beyond the newest `keep`, except those younger than the floor and, when `days` is set, the day states:
+    the version that was current at the end of a Berlin day of the last `days` days (PROTOCOL 5.3). Returns freed bytes.
+    `rows[i-1]` is the next stored version, which is the true successor once the rule has been in force."""
     rows = conn.execute("SELECT version, size, created FROM record_versions WHERE vault_id=? AND record_id=?"
                         " ORDER BY version DESC", (vault_id, record_id)).fetchall()
     freed = 0
-    for r in rows[keep:]:
+    hz = daystates.horizon(now, days) if days else None
+    for i in range(keep, len(rows)):
+        r = rows[i]
         if r["created"] > now - HISTORY_FLOOR_SECONDS:
+            continue
+        if hz is not None and daystates.is_day_state(r["created"], rows[i - 1]["created"], hz):
             continue
         conn.execute("DELETE FROM record_versions WHERE vault_id=? AND record_id=? AND version=?",
                      (vault_id, record_id, r["version"]))
@@ -114,7 +121,7 @@ def _precondition_failed(rec, extra=None):
     return ApiError(412, "precondition_failed", "The record has changed.", extra=_current(rec))
 
 
-def _put_record(svc, auth, rid, mode, expected, raw, commit):
+def _put_record(svc, auth, rid, mode, expected, raw, commit, keep_day=None):
     now = svc.now()
     size = len(raw)
     with svc.db.connection() as conn:
@@ -138,22 +145,41 @@ def _put_record(svc, auth, rid, mode, expected, raw, commit):
                 "INSERT INTO record_versions (vault_id, record_id, version, epoch, size, created, deleted, commit_mac, blob)"
                 " VALUES (?,?,?,?,?,?,0,?,?)", (auth.vault_id, rid, version, vault["epoch"], size, now, commit, raw))
             if rec is None:
-                conn.execute("INSERT INTO records (vault_id, record_id, latest, updated, deleted) VALUES (?,?,?,?,0)",
-                             (auth.vault_id, rid, version, now))
+                conn.execute("INSERT INTO records (vault_id, record_id, latest, updated, deleted, created) VALUES (?,?,?,?,0,?)",
+                             (auth.vault_id, rid, version, now, now))
             else:
                 conn.execute("UPDATE records SET latest=?, updated=?, deleted=0 WHERE vault_id=? AND record_id=?",
                              (version, now, auth.vault_id, rid))
-            freed = prune_record(conn, auth.vault_id, rid, limits["history_versions"], now)
+            keep, days = limits["history_versions"], svc.history_days(auth.scope_id)
+            freed = prune_record(conn, auth.vault_id, rid, keep, now, days)
             total = vault["bytes"] + size - freed
             conn.execute("UPDATE vaults SET bytes=?, last_write=? WHERE vault_id=?", (total, now, auth.vault_id))
-            # Roster history counts like record bytes (PROTOCOL 7.1), as it does for POST /roster.
-            if total + vault["roster_bytes"] > limits["vault_bytes"]:
+
+            # Roster history counts like record bytes (PROTOCOL 7.1), as it does for POST /roster. Day states are a bonus:
+            # they are dropped, oldest first, before a write is refused for quota (PROTOCOL 5.3).
+            def vault_fits():
+                used = conn.execute("SELECT bytes + roster_bytes FROM vaults WHERE vault_id=?", (auth.vault_id,)).fetchone()[0]
+                return used <= limits["vault_bytes"]
+
+            # A restore names its day (keep_day): the versions it still has to read are not dropped for room (PROTOCOL 8.5).
+            protect = (auth.vault_id, daystates.day_end(keep_day)) if keep_day else None
+            if not vault_fits() and days:
+                daystates.make_room(conn, [auth.vault_id], keep, now, vault_fits, protect)
+            if not vault_fits():
                 raise ApiError(507, "quota_exceeded", "The vault quota is exhausted.", extra={"limit": "vault_bytes"})
+
             def scope_total():
                 return conn.execute("SELECT COALESCE(SUM(bytes + roster_bytes),0) FROM vaults WHERE scope_id=?",
                                     (auth.scope_id,)).fetchone()[0]
 
-            fits = scope_total() <= limits["scope_bytes"]
+            def scope_fits():
+                return scope_total() <= limits["scope_bytes"]
+
+            fits = scope_fits()
+            if not fits and days:
+                ids = [r["vault_id"] for r in conn.execute("SELECT vault_id FROM vaults WHERE scope_id=?", (auth.scope_id,))]
+                daystates.make_room(conn, ids, keep, now, scope_fits, protect)
+                fits = scope_fits()
             if not fits and svc.is_sandbox(auth.scope_id):  # the sandbox makes room by evicting its oldest vaults
                 fits = evict_until(svc, conn, auth.scope_id, lambda: scope_total() <= limits["scope_bytes"],
                                    exclude=auth.vault_id)
@@ -175,7 +201,12 @@ async def put_record(request):
     declared = content_length(request, maximum)
     raw = await read_body(request, declared, maximum)
     check_envelope(raw, TYPE_RECORD, maximum)
-    version, epoch, size = await svc.run(_put_record, svc, auth, rid, mode, expected, raw, commit)
+    keep_day = None
+    if request.query_params.get("keep_day") is not None:
+        keep_day = daystates.parse_day(request.query_params["keep_day"])
+        if keep_day is None:
+            raise bad_request("keep_day is YYYY-MM-DD.")
+    version, epoch, size = await svc.run(_put_record, svc, auth, rid, mode, expected, raw, commit, keep_day)
     return json_response({"version": version, "epoch": epoch, "size": size}, 201 if version == 1 else 200,
                          {"ETag": f'"{version}"'})
 
@@ -194,7 +225,8 @@ def _delete_record(svc, auth, rid, expected):
                          " VALUES (?,?,?,NULL,0,?,1)", (auth.vault_id, rid, version, now))
             conn.execute("UPDATE records SET latest=?, updated=?, deleted=1 WHERE vault_id=? AND record_id=?",
                          (version, now, auth.vault_id, rid))
-            freed = prune_record(conn, auth.vault_id, rid, auth.limits["history_versions"], now)
+            freed = prune_record(conn, auth.vault_id, rid, auth.limits["history_versions"], now,
+                                 svc.history_days(auth.scope_id))
             conn.execute("UPDATE vaults SET bytes=bytes-?, last_write=? WHERE vault_id=?", (freed, now, auth.vault_id))
             return version
 
@@ -274,6 +306,43 @@ async def purge_history(request):
     rid = request.path_params["rid"]
     check_rid(rid)
     return json_response(await svc.run(_purge_history, svc, auth, rid))
+
+
+# --- daily states -----------------------------------------------------------------------------------------------------------
+
+
+def _list_states(svc, auth, day, after, limit):
+    now = svc.now()
+    days = svc.history_days(auth.scope_id)
+    first, last = daystates.window(now, days)
+    if day is not None and not first <= day <= last:
+        raise not_found("No state for that day.")
+    with svc.db.connection() as conn:
+        with transaction(conn, write=False):
+            if day is None:
+                listed = daystates.days_with_changes(conn, auth.vault_id, now, days) if days else []
+                return {"history_days": days, "timezone": daystates.HISTORY_TZ,
+                        "today": daystates.day_of(now).isoformat(), "days": listed}
+            end = daystates.day_end(day)
+            out = {"day": day.isoformat(), "end": end}
+            out.update(daystates.states_at(conn, auth.vault_id, end, after, limit))
+            return out
+
+
+async def list_states(request):
+    svc = svc_of(request)
+    auth = await authenticate(request, vault=request.path_params["vault"], roles=("owner",))
+    text = request.query_params.get("day")
+    day = None
+    if text is not None:
+        day = daystates.parse_day(text)
+        if day is None:
+            raise bad_request("The day is YYYY-MM-DD.")
+    after = request.query_params.get("after", "")
+    if after:
+        check_rid(after)
+    limit = query_int(request, "limit", 1000, 1, 1000)
+    return json_response(await svc.run(_list_states, svc, auth, day, after, limit))
 
 
 # --- rekey ------------------------------------------------------------------------------------------------------------------------
@@ -368,4 +437,5 @@ def routes():
         endpoint(v + "/records/{rid}/versions/{n}", GET=get_version),
         endpoint(v + "/records/{rid}/versions/{n}/rekey", PUT=rekey_put),
         endpoint(v + "/rekey", GET=rekey_list),
+        endpoint(v + "/states", GET=list_states),
     ]

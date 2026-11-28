@@ -454,7 +454,7 @@ test('hashes: from the service first, then the local clone; a difference is a wa
     assert.ok(svc.hits.includes('/client/hashes.json'));
   } finally { await svc.close(); }
   // the service has other hashes: they are used (the app's hash no longer matches), and the clone is called outdated
-  const other = await startStub({ '/client/hashes.json': { [VERSION]: { sri: 'sha384-ZZZZ', frozen: true } } });
+  const other = await startStub({ '/client/hashes.json': { ...HASHES, [VERSION]: { sri: 'sha384-ZZZZ', frozen: true } } });
   try {
     const r = await run('wds-verify.mjs', [writeApp(good()), '--static-only', '--json'], { env: { WDS_VERIFY_OFFLINE: '', WDS_VERIFY_SERVICE: other.url } });
     const j = JSON.parse(r.stdout);

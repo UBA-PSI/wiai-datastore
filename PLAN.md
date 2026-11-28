@@ -60,7 +60,8 @@ HTTP endpoints and error codes exactly. Where this document and `PROTOCOL.md` di
 | Vault model | One vault per user inside an app scope; the owner shares the whole vault via invite codes with role `write` or `read`; one human owner per vault in v1 (plus escrow). |
 | Revocation | Access ends immediately; then all data, **including history**, is re-encrypted under a new key (resumable). |
 | Records | Values up to a few MB (default limit 10 MB plaintext); text/JSON and binary. |
-| History | Server keeps the last N versions per record. |
+| History | Server keeps the last N versions per record (and every version younger than 10 minutes). |
+| Daily states | Besides that, per record the version that was current at the end of each of the last 30 Berlin days (tombstones included), so the owner can put the whole vault back to how it was at the end of a chosen day. No snapshot table, no nightly job: the history retention rule is widened (PROTOCOL 5.3). The server cannot roll back by itself: the record AAD binds the version number, the commitments are per version and clients keep a pin (highest version seen per record, §5.5), so a restore is the owner's client reading the old versions and writing them as new versions. Old apps are not changed; the restore page is served by the datastore (§8.3). Only the owner restores (a policy: a write member can already restore single records with `showHistory`). Day states count against the vault quota and are the first thing dropped under quota pressure. |
 | Offline | Online only, with "download backup" on failure. |
 | Library | Loaded with a single `<script src=… integrity=… crossorigin>` tag (Subresource Integrity), immutable versioned URLs. |
 | Verification | Server accepts only well-formed envelopes; static and dynamic checks via `wds-verify`, run by the developer's Claude. No gate at scope creation. |
@@ -87,6 +88,14 @@ HTTP endpoints and error codes exactly. Where this document and `PROTOCOL.md` di
 - *Lay developer mistakes:* no unencrypted path exists in the library; the server rejects non-envelopes; `wds-verify`
   smoke-tests the app.
 
+**Daily states and the dishonest server.** A server can withhold versions or hide days (it already can delete data); within the
+retained set, staleness is not detected, content cannot be forged (AAD, commitment). The client does not check which day a version
+belongs to: the server's creation times are not authenticated, and the time a writer puts into a record comes from that
+device's clock, which can be wrong by hours, so a check against it would either raise false alarms or catch nothing. A restore is
+only as good as the server's honesty about which version was current at the end of a day: it can answer with a version that is
+older or newer than the true one (or say that a record did not exist), never with content that was not written by a member. Owner-only is a policy, not a security boundary: a
+write member can already restore records one by one with `showHistory`.
+
 **Not protected against:** a malicious app (it sees plaintext), XSS or foreign scripts in an app, malware on the user's
 device, weak passphrases that pass the checks, the escrow key holder, read members writing data if the server colludes
 (read-only is enforced by the server only, §5.7).
@@ -94,7 +103,7 @@ device, weak passphrases that pass the checks, the escrow key holder, read membe
 ### 2.1 What the server learns
 
 Scope and app name; number of vaults per scope; number of records, padded sizes, write times and which records change
-together; vault members as anonymous slots with roles, and per slot whether an invite was used or redeemed. IP addresses are held in memory for the rate limiter's
+together (the daily-states endpoint only aggregates write times the server already has); vault members as anonymous slots with roles, and per slot whether an invite was used or redeemed. IP addresses are held in memory for the rate limiter's
 window only; neither the server nor the reverse proxy writes a request log (§11, §12). Unauthenticated callers learn whether an access ID
 exists. It does not learn record names, contents or the persons behind slots.
 
@@ -252,6 +261,8 @@ Record AAD: the 10 header bytes (magic, type, flags, epoch) `‖ lp(scope_id) �
   `WDS-Commit` header. The server stores it per version and never changes it, also not on rekey; readers verify it, and the
   owner's client verifies it again before re-encrypting a blob. Tombstones have no commitment.
   An owner or the server rewriting "version 3" during rekey is detected.
+- **Restore and pins.** A restored value is a new version (`If-Match` on the current one), encrypted for the new version number, so
+  pins only move forward and other devices see an ordinary change; the state before the restore stays in the history (a restore can be undone while those versions exist).
 - `list` responses and 404s are not authenticated: the server can hide records. Accepted (§2).
 
 ### 5.6 Vault identity and signed roster
@@ -487,6 +498,7 @@ Errors: `{"error": "<code>", "message": "<English text>"}`.
 | `DELETE /vaults/{v}/records/{rid}/versions` | owner | Purge history of a record (frees quota). |
 | `DELETE /vaults/{v}/recovery` | owner | Cancel a pending recovery (the founder's notice, §5.9). |
 | `DELETE /vaults/{v}` | owner | Delete vault (soft, purged after 30 days). |
+| `GET /vaults/{v}/states[?day=…]` | owner | Days with changes (last 30 completed Berlin days), or per record the version that was current at the end of a day (paged). Read-only and suspended scopes allowed; PROTOCOL 8.5. |
 | `GET /vaults/{v}/usage` | any | Bytes used (record envelopes), records, versions, blobs under old epochs, read-only flag, limits. |
 
 Operator API (token hash in the configuration from Ansible, PROTOCOL.md 9): `POST /admin/scopes`, `PATCH /admin/scopes/{scope}` (suspend, join code, name,
@@ -573,6 +585,9 @@ await store.migrateLocal({ id, indexedDB, localStorage, map });   // §8.5
 - **Notices** are non-interactive status lines: one top-centre popover (`data-wds="notices"`, lines `data-wds-notice=<key>`) with `pointer-events: none` that disappears after about 6 s and is shown again above every new modal dialog. Whatever needs an answer is a dialog: offline with unsaved changes, revoked, a failed migration. Two notices that must not be missed are dialogs with one OK button and no reload (round I): a failed security check (`IntegrityError`, rollback; once per page; `data-wds-view="notice"`, `data-wds="notice-ok"`) and a redeemed invitation (shown once per invitation at unlock).
 - **Sandbox**: a fixed corner badge (`data-wds="sandbox-badge"`, `pointer-events: none`, no page shift), the title prefix "Sandbox: " / "Testumgebung: " and a banner in every dialog (§17).
 
+**Tool API (not for apps).** `store.vaultTool()` returns the bound object that the export and restore page uses: `exportAll`, `days`, `plan`, `run`, `undoInfo`, `undo`, `finishRekey`, `role`. It is not in llms.txt or integration.md, it may change between minor versions, and it goes through `ensureUnlocked()`; owner-only members throw `AuthError` `forbidden` for other roles. Underneath are Client methods of `WDSCore` (internals, like `resumeRekey`): `dayStates`, `planDayRestore`, `runDayRestore`, `undoDayRestore`.
+A restore plan reads each differing record in the old and the current version (commitment checked), skips `.wds/` records and equal content, and refuses while a re-encryption is pending (`rekey_pending`), in read-only mode, in a suspended scope and when the target values together exceed the size of a vault (`restore_too_large`). Free space is not checked: day states fill a busy vault on purpose. The writes of a run carry `?keep_day=<day>` (PROTOCOL 5.3), so the day-state drops that make room for them spare the versions of that day and everything newer, in the vault being restored (a drop of other vaults' states in a full scope still happens). A record with no stored version of that day counts as "did not exist yet" when the server's `created` of the record is at or after the end of the day, and as unknown otherwise. A run writes the items, then the `.index` records, then the deletions, with `If-Match` on the version seen when planning: `412` is reported as "changed during the restore" and never forced. The undo log holds record IDs and versions only and is kept in localStorage (`wds:<scope>:<accessId>:restore-undo`). It is written entry by entry while the run goes on, and a run of the same day (a re-run after conflicts or a cut-off) continues it; a run of another day starts a new one. An undo removes each entry from the log as it is settled, so a cut-off undo goes on where it stopped and entries that failed for want of room stay for another try. The collection index `v` is not patched: it only makes the merge ignore older upserts, and entries restored with a lower `v` than later upserts are replaced by those (covered by a test).
+
 ### 8.2 Conflicts in the library
 
 The library remembers the version of every record it read or wrote and sends it with `If-Match` (or `If-None-Match: *` for names it believes are new). A `set` on an existing record that this page has not read is therefore a conflict too (read it, show it, then save; blind replacing is the exception). The base of a save is the version this page last **read or wrote** (a map in the UI layer, not the core's `known`): a re-read of a record whose autosave handle holds unsaved text does not move it, so a `getAll` from an `onChange` handler cannot make the next autosave overwrite another member's text silently (round I; the first attempt of `writeRecord` passes that version as `base`, later attempts use what the conflict taught the core). After an autosave lost to the other version (`theirs`) the base stays: the editor still shows the old text, so its next save meets the other version again unless the app reloaded it (a `get` in the clean state). A button save does not get this protection: render lists from `items()` and do not `get` a record that a form shows from `onChange`.
@@ -586,9 +601,11 @@ A handler that returns nothing else, throws or rejects hands over to the **built
   their data. This holds for operator changes too: reads and re-encryption never depend on the scope's current
   `max_value_bytes` (they are bounded by the ceiling), and the operator API and the dashboard refuse to lower
   `max_value_bytes` below the largest value stored in the scope (PROTOCOL 7.1).
-- **Export tool** (`docs/site/export.html`): a standalone page that loads the library with the same SRI tag, unlocks any
+- **Export and restore tool** (`docs/site/export.html`): a standalone page that loads the library with the same SRI tag, unlocks any
   vault of any scope (scope ID and access ID typed in) and downloads everything decrypted as the
-  ZIP of §8.5 – for apps whose author is gone. Served at `/datastore/export/` and as a download
+  ZIP of §8.5 – for apps whose author is gone – and, for the owner, puts the whole vault back to the end of one of the last
+  30 days (§1, `vaultTool()` of §8.1; owner only, no partial restore, today cannot be restored). It needs the tool API of
+  library 1.1.0; a page saved with 1.0.0 still exports. Restore is not in the vault dialog. Served at `/datastore/export/` and as a download
   (`/datastore/export/wds-export.html`) that also runs from `file://`; linked from `llms.txt`, the documentation index and
   the user guides. It decrypts in the browser; the server only serves the file.
 - **Advisory banner:** `GET /scopes/{scope}` tells the library whether its version is deprecated; the library then
@@ -842,11 +859,12 @@ Built as follows:
 | Limit | Operator default | Ceiling per scope | Set by scope admin |
 |---|---|---|---|
 | Max value size (plaintext) | 10 MB | 25 MB | ≤ ceiling |
-| Bytes per vault (incl. history) | 200 MB | 1 GB | ≤ ceiling |
+| Bytes per vault (incl. history and day states) | 200 MB | 1 GB | ≤ ceiling |
 | Vaults per scope | 50 | 500 | ≤ ceiling |
 | History versions | 10 | 50 | ≤ ceiling |
 | Bytes per scope | 2 GB | 10 GB | ≤ ceiling |
 
+- Day states (§1) count against the vault and scope quota; the worst case per record is `history_versions` + 30 stored versions. Under quota pressure the server drops day-only versions first, oldest first (PROTOCOL 5.3), so a write is refused only when that is not enough; a roster change that is not protective drops them the same way. The scope quota is shared by all vaults of the scope, so in a full scope the day states of one vault can go for the writes of another (oldest first, whoever owns them). The window of 30 days is fixed (`history_days`, published in the scope document and in `usage`), not a limit a scope admin can set.
 - Sizes: 1 MB = 1,048,576 bytes (2^20), 1 GB = 2^30 bytes, in the documents, the dashboard, the prompt and wds-verify; the configuration and the API carry exact bytes (`max_value_bytes` 10485760). The Argon2id memory (64 MiB) is a cryptographic parameter and keeps its binary name.
 - Defaults and ceilings come from `[limits.defaults]` and `[limits.ceilings]` in the configuration; the operator
   changes a scope's values within the ceilings with `cli limits` or the operator API (`PATCH /admin/scopes`); the dashboard shows them read-only.
@@ -878,7 +896,7 @@ Built as follows:
 - Tables: migration 1 `scopes`, `vaults`, `rosters`, `slot_ids` (every slot ID ever used per vault), `slots`,
   `keyring`, `records`, `record_versions` (history and tombstones), `recoveries`, `audit`; migration 2 `access_ids`
   (every access ID ever used; never purged) and `vaults.roster_bytes`; migration 3 the dashboard columns of `scopes`
-  (description, contact e-mail, creator, suspended by), `scope_admins`, `sessions`, `blocked_users`; migration 4 the `meta` table (key/value, e.g. the last sandbox wipe); migration 5 (round J) drops `scopes.enrollment`, `scopes.hibp`, `scopes.suspended_by`, `vaults.recovery_contact` and `recoveries.method` and cancels pending code-less recoveries. Vault byte usage is
+  (description, contact e-mail, creator, suspended by), `scope_admins`, `sessions`, `blocked_users`; migration 4 the `meta` table (key/value, e.g. the last sandbox wipe); migration 5 (round J) drops `scopes.enrollment`, `scopes.hibp`, `scopes.suspended_by`, `vaults.recovery_contact` and `recoveries.method` and cancels pending code-less recoveries; migration 6 (round L) the index `record_versions(vault_id, created)`; migration 7 (round L) `records.created` (time of the first write, backfilled from version 1 where it is still stored). Vault byte usage is
   cached in `vaults.bytes` and adjusted in the same transaction as every write. Rate limits are in memory.
 - Maintenance runs inside the service every `sweep_interval` (default 3600 s; also `python -m wds_server.cli
   maintenance`): purge vaults without records 7 days after creation and deleted vaults after 30 days, history pruning,
@@ -939,10 +957,10 @@ filled in at request time). Their public source is the repository https://github
   Downloads the person asks for and forms with `preventDefault` under `form-action 'none'` are allowed and say so. The code recipes run in three engines against the real server (`examples/docs-recipes.spec.mjs`).
 - `/datastore/docs/porting.md` (HTML at `/datastore/docs/porting`; at most 150 lines) – porting an existing app: the inventory table, replacing the storage calls, an import of an old export file with ids derived from the old key (get before set), `store.migrateLocal` (the call, the map contract `map(old, ref)`, the four safety facts, what the person sees, one example: a localStorage JSON, IndexedDB notes with a `data:` URL converted in a 4-line helper, a reverse `ref`), and testing in the sandbox with the `seed` block of wds-verify.
 - `/datastore/docs/users.de.md` and `users.en.md` – for app users: passphrase, access ID and emergency code, new
-  device, sharing, conflicts, what the faculty can see (escrow), recovery, export.
+  device, sharing, conflicts, what the faculty can see (escrow), recovery, export, going back to an earlier day.
 - `/datastore/docs/operator.md` – places, escrow key handling, recovery, quotas, read-only mode, deploy and releasing a
   library version, backups and restore, escrow key compromise.
-- `/datastore/docs/` – index of these pages; `/datastore/export/` – the export tool (§8.3).
+- `/datastore/docs/` – index of these pages; `/datastore/export/` – the export and restore tool (§8.3).
 - The privacy notice is not a Markdown page but the server-rendered `/datastore/privacy` (§10).
 - Outside the service (round K): `README.md` for people (problem, solution, approach, getting started, what a migration
   asks of the developer); `pages/` (`index.html` German, `en.html` English, `style.css`), a static page for end users
@@ -1022,6 +1040,7 @@ vaults), every vault deleted every night after the configured wipe time (03:30 E
 
 - **Wipe.** At the first sweep after each scheduled instant T the server purges every sandbox vault with `created < T`, soft-deleted ones included, one transaction per vault, then records T in a `meta` table.
   `access_ids` rows stay (random, no personal data; an access ID is never reused). The scope document carries `sandbox: { enabled, wipe_at, timezone, next_wipe, last_wipe }`.
+- **No day states.** `history_days` is 0 in the sandbox (`GET …/states` answers an empty list): every vault is gone the next night, and all retained versions count against its small quota.
 - **No recovery, and no separate escrow key set.** A vault of the sandbox is created with the faculty's pinned escrow keys like every other vault, because the client library has one fixed set of pins and a second set would
   need a second build or a runtime exception in the library that every app would have to trust. The decision: technically the escrow key opens sandbox vaults, but the server refuses every recovery and escrow request for them
   (`409 sandbox_no_recovery`), the access sheet shows no emergency code, and the privacy page says that abuse is answered by switching off or wiping, never by opening a vault.

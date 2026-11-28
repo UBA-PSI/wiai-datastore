@@ -1412,9 +1412,11 @@
       var built = buildRecordPlaintext(name, enc.kind, enc.body, enc.mime, this.now());
       var env = await sealRecord({ key: await this._encKey(s.epoch), epoch: s.epoch, scope: this.scope, vault: s.vaultId, rid: rid, version: version, plaintext: built.plaintext });
       var headers = { 'Content-Type': 'application/octet-stream', 'WDS-Commit': await commitment(s.keys.kCommit, rid, version, built.plaintext) };
+      // A day restore names its day, so that the server does not drop the old versions it still has to read to make room (PROTOCOL 8.5).
+      var query = opts._keepDay ? '?keep_day=' + opts._keepDay : '';
       if (base === null) headers['If-None-Match'] = '*'; else headers['If-Match'] = '"' + base + '"';
       var res, r = null;
-      try { res = await this._req('PUT', '/vaults/' + s.vaultId + '/records/' + rid, { auth: this._auth(), headers: headers, body: env }); }
+      try { res = await this._req('PUT', '/vaults/' + s.vaultId + '/records/' + rid + query, { auth: this._auth(), headers: headers, body: env }); }
       catch (e) {
         if (e.status === 409 && e.code === 'epoch_changed' && attempt === 0) { await this._syncHead(); continue; }
         if (e.status === 412) throw await this._conflict(name, rid, { value: value, kind: enc.kind, mime: enc.mime }, e);
@@ -1961,6 +1963,198 @@
     await this._commitRoster(function (body) {
       body.commit.epochs = body.commit.epochs.filter(function (x) { return x.e === body.epoch; });
     });
+  };
+
+  // ---- daily states: put the whole vault back to the end of an earlier day (PROTOCOL 5.3, 8.5, 11; PLAN 8.1) ----
+  // Not part of the app API: the export and restore page reaches these methods through store.vaultTool() of the UI layer, and they may
+  // change between minor versions. The server cannot roll back (the record AAD binds the version and clients keep a pin), so a restore
+  // reads the old versions and writes them as new versions on top of the current ones; the state before stays in the history.
+  var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+  var INTERNAL_PREFIX = '.wds/', INDEX_RE = /\.index$/;
+  function badStates() { return new IntegrityError('bad states response'); }
+  // Owner: [{day, end, changes}] newest first: the completed days on which something was written (the days that can be restored).
+  CP.dayStates = async function () {
+    this._need('owner');
+    var r = await this._json('GET', '/vaults/' + this.s.vaultId + '/states', { auth: this._auth() });
+    if (!r || !isInt(r.history_days) || typeof r.today !== 'string' || !DAY_RE.test(r.today) || !Array.isArray(r.days)) throw badStates();
+    return {
+      historyDays: r.history_days, timezone: typeof r.timezone === 'string' ? r.timezone : null, today: r.today,
+      days: r.days.map(function (d) {
+        if (!d || typeof d.day !== 'string' || !DAY_RE.test(d.day) || !isInt(d.end) || !isInt(d.changes)) throw badStates();
+        return { day: d.day, end: d.end, changes: d.changes };
+      }),
+    };
+  };
+  // Opens one stored version: null when it is gone or a tombstone, otherwise the record (commitment and name checked).
+  CP._openVersion = async function (rid, version, name) {
+    var f = await this._fetchRecord(rid, version);
+    if (!f || f.deleted) return null;
+    return this._openFetched(rid, name, f);
+  };
+  function sameContent(a, b) { return a.kind === b.kind && a.mime === b.mime && bytesEqual(a.body, b.body); }
+  function checkStatesPage(page, day) {
+    if (!page || page.day !== day || !isInt(page.end) || !Array.isArray(page.records)) throw badStates();
+    page.records.forEach(function (e) {
+      if (!e || typeof e.id !== 'string' || !isInt(e.current) || !isInt(e.oldest) || typeof e.current_deleted !== 'boolean'
+        || (e.version !== null && !isInt(e.version)) || typeof e.deleted !== 'boolean' || !isInt(e.size)
+        || (e.created !== undefined && e.created !== null && !isInt(e.created))) throw badStates();
+      if (e.version !== null && e.version > e.current) throw new IntegrityError('states list a version newer than the current one');
+    });
+  }
+  // Owner: what a restore to the end of `day` (YYYY-MM-DD) would do, without changing anything. o.onProgress(done, total).
+  // Returns {day, puts:[{rid, name, base, baseDeleted, target, size, index}], dels:[{rid, name, base}], same, internal, unknown:[{rid, name}], bytes}:
+  // puts write the old value as a new version on top of `base`, dels delete a record that did not exist then, `same` counts the records that
+  // need nothing, `internal` the records of the library (.wds/), `unknown` the records with no state from that day (their history was pruned).
+  // Refuses with UsageError rekey_pending, WDSError read_only and scope_suspended, QuotaError restore_too_large {need, free} (free is
+  // the size of a vault: only a restore that cannot fit at all is refused).
+  CP.planDayRestore = async function (day, o) {
+    o = o || {};
+    this._need('owner');
+    if (typeof day !== 'string' || !DAY_RE.test(day)) throw new UsageError('day must be YYYY-MM-DD');
+    var s = this.s;
+    if (this.status().rekeyPending) throw new UsageError('finish the re-encryption first', { code: 'rekey_pending' });
+    var info = await this.getScopeInfo(true);
+    if (info.read_only) throw new WDSError('the service is read-only at the moment', { code: 'read_only' });
+    if (info.status !== 'active') throw new WDSError('the scope is suspended', { code: 'scope_suspended' });
+    var usage = await this.usage();
+    var plan = { day: day, puts: [], dels: [], same: 0, internal: 0, unknown: [], bytes: 0 };
+    var after = null, done = 0, total = isInt(usage.records) ? usage.records : 0;
+    do {
+      var page = await this._json('GET', '/vaults/' + s.vaultId + '/states?day=' + day + '&limit=1000' + (after ? '&after=' + encodeURIComponent(after) : ''), { auth: this._auth() });
+      checkStatesPage(page, day);
+      for (var i = 0; i < page.records.length; i++) {   // one record at a time: values can be large
+        await this._planRecord(plan, page.records[i], page.end);
+        done++;
+        if (o.onProgress) o.onProgress(done, Math.max(total, done));
+      }
+      after = page.next || null;
+    } while (after);
+    // Free space is not checked: day states fill a busy vault on purpose and the server drops the ones a write needs room for. The writes of
+    // the restore name the day (keep_day), so those drops never touch what is still to be read. A value that cannot fit in any vault is refused here.
+    var cap = usage.limits && isInt(usage.limits.vault_bytes) ? usage.limits.vault_bytes : Infinity;
+    if (plan.bytes > cap) throw new QuotaError('the restored values need ' + plan.bytes + ' bytes and a vault holds ' + cap, { code: 'restore_too_large', need: plan.bytes, free: cap });
+    return plan;
+  };
+  CP._planRecord = async function (plan, e, end) {
+    var rid = e.id, cur = e.current;
+    this._checkSeen(rid, cur);
+    if (e.version === cur) { plan.same++; return; }
+    var curRec = null;
+    if (!e.current_deleted) {
+      var cf = await this._fetchRecord(rid, cur);
+      if (cf && !cf.deleted) curRec = await this._openFetched(rid, undefined, cf);
+    }
+    // No version from that day: the record did not exist yet when it was first written after the day (or its oldest stored version is
+    // number 1); otherwise its history was pruned, purged or dropped for quota, and the server has no state from that day.
+    if (e.version === null && !((isInt(e.created) && e.created >= end) || e.oldest === 1)) {
+      plan.unknown.push({ rid: rid, name: curRec ? curRec.name : null });
+      return;
+    }
+    var target = null;
+    if (e.version !== null && !e.deleted) {
+      target = await this._openVersion(rid, e.version);
+      if (!target) { plan.unknown.push({ rid: rid, name: curRec ? curRec.name : null }); return; }   // pruned while the plan was made
+    }
+    var name = target ? target.name : curRec ? curRec.name : null;
+    if (name === null) { plan.same++; return; }   // deleted then and now
+    if (name.indexOf(INTERNAL_PREFIX) === 0) { plan.internal++; return; }
+    if (!target) { plan.dels.push({ rid: rid, name: name, base: cur }); return; }
+    if (curRec && sameContent(curRec, target)) { plan.same++; return; }
+    plan.puts.push({ rid: rid, name: name, base: cur, baseDeleted: !curRec, target: e.version, size: e.size, index: INDEX_RE.test(name) });
+    plan.bytes += e.size;
+  };
+  function failedEntry(e, name) { return { name: name, code: e && e.code ? e.code : 'error' }; }
+  // Owner: carries out a plan. Items first, then the collection indexes, then the deletions. Every write names the version seen when
+  // planning (If-Match): a record that changed meanwhile is reported in `conflicts` and never forced. Returns {written, deleted, conflicts:[name],
+  // failed:[{name, code}], undo:{day, at, entries:[[rid, before, beforeDeleted, after]]}}. An error that ends the run (offline, integrity)
+  // carries what was done so far as e.restore, so that the undo log is not lost. o.onEntry(entry) is called after every write, so that a caller
+  // can keep the log while the run is going on.
+  CP.runDayRestore = async function (plan, o) {
+    o = o || {};
+    this._need('owner');
+    if (!plan || !Array.isArray(plan.puts) || !Array.isArray(plan.dels)) throw new UsageError('not a restore plan');
+    var res = { written: 0, deleted: 0, conflicts: [], failed: [], undo: { day: plan.day, at: this.now(), entries: [] } };
+    var steps = [];
+    plan.puts.filter(function (p) { return !p.index; }).forEach(function (p) { steps.push({ op: 'put', p: p }); });
+    plan.puts.filter(function (p) { return p.index; }).forEach(function (p) { steps.push({ op: 'put', p: p }); });
+    plan.dels.forEach(function (p) { steps.push({ op: 'del', p: p }); });
+    for (var i = 0; i < steps.length; i++) {
+      var st = steps[i], p = st.p;
+      try {
+        if (st.op === 'put') {
+          var rec = await this._openVersion(p.rid, p.target, p.name);
+          if (!rec) { res.failed.push({ name: p.name, code: 'gone' }); }
+          else {
+            var w = await this.put(p.name, rec.value, { base: p.base, mime: rec.mime === null ? undefined : rec.mime, _keepDay: plan.day });
+            res.undo.entries.push([p.rid, p.base, !!p.baseDeleted, w.version]);
+            if (o.onEntry) o.onEntry(res.undo.entries[res.undo.entries.length - 1]);
+            res.written++;
+          }
+        } else if (await this.delete(p.name, { base: p.base })) {
+          res.undo.entries.push([p.rid, p.base, false, p.base + 1]);
+          if (o.onEntry) o.onEntry(res.undo.entries[res.undo.entries.length - 1]);
+          res.deleted++;
+        }
+      } catch (e) {
+        if (e instanceof ConflictError) res.conflicts.push(p.name);
+        else if (e instanceof QuotaError || e instanceof RequestError) res.failed.push(failedEntry(e, p.name));
+        else { e.restore = res; throw e; }
+      }
+      if (o.onProgress) o.onProgress(i + 1, steps.length);
+    }
+    return res;
+  };
+  // Owner: takes a restore back (the undo object of runDayRestore). A record that changed since the restore is left alone (conflicts); a
+  // version that was pruned meanwhile cannot be written back (failed, code gone). Returns {restored, deleted, conflicts, failed}.
+  // o.onSettled(entry, outcome) tells a caller what became of each entry: 'done', 'conflict' and 'gone' are final, 'failed' (quota, network
+  // trouble) can be tried again; an error that ends the run leaves the entries not yet settled for the next run.
+  CP.undoDayRestore = async function (undo, o) {
+    o = o || {};
+    this._need('owner');
+    if (!undo || !Array.isArray(undo.entries)) throw new UsageError('not an undo log');
+    var s = this.s, res = { restored: 0, deleted: 0, conflicts: [], failed: [] };
+    undo.entries.forEach(function (e) {
+      if (!Array.isArray(e) || e.length !== 4 || typeof e[0] !== 'string' || !isInt(e[1]) || typeof e[2] !== 'boolean' || !isInt(e[3])) throw new UsageError('not an undo log');
+    });
+    var puts = undo.entries.filter(function (e) { return !e[2]; }), dels = undo.entries.filter(function (e) { return e[2]; });
+    var deferred = [], done = 0, self = this;
+    function tick() { done++; if (o.onProgress) o.onProgress(done, undo.entries.length); }
+    function settle(e, outcome) { if (o.onSettled) o.onSettled(e, outcome); }
+    async function one(e, final) {
+      var rid = e[0], before = e[1], beforeDeleted = e[2], after = e[3], name = null;
+      try {
+        var h = await self._json('GET', '/vaults/' + s.vaultId + '/records/' + rid + '/versions', { auth: self._auth() });
+        if (!h || !Array.isArray(h.versions) || !isInt(h.current)) throw new IntegrityError('bad history response');
+        if (h.current !== after) { res.conflicts.push(await self._undoName(rid, after)); settle(e, 'conflict'); return; }
+        if (beforeDeleted) {
+          var cur = await self._openVersion(rid, after);
+          name = cur ? cur.name : null;
+          if (name !== null && (await self.delete(name, { base: after }))) res.deleted++;
+          settle(e, 'done');
+          return;
+        }
+        if (!h.versions.some(function (v) { return v.version === before && !v.deleted; })) { res.failed.push({ name: await self._undoName(rid, after), code: 'gone' }); settle(e, 'gone'); return; }
+        var rec = await self._openVersion(rid, before);
+        if (!rec) { res.failed.push({ name: null, code: 'gone' }); settle(e, 'gone'); return; }
+        name = rec.name;
+        if (!final && INDEX_RE.test(name)) { deferred.push(e); return; }
+        await self.put(name, rec.value, { base: after, mime: rec.mime === null ? undefined : rec.mime });
+        res.restored++;
+        settle(e, 'done');
+      } catch (err) {
+        if (err instanceof ConflictError) { res.conflicts.push(name); settle(e, 'conflict'); }
+        else if (err instanceof QuotaError || err instanceof RequestError) { res.failed.push(failedEntry(err, name)); settle(e, 'failed'); }
+        else throw err;
+      }
+    }
+    for (var i = 0; i < puts.length; i++) { await one(puts[i], false); if (deferred[deferred.length - 1] !== puts[i]) tick(); }
+    for (i = 0; i < deferred.length; i++) { await one(deferred[i], true); tick(); }
+    for (i = 0; i < dels.length; i++) { await one(dels[i], true); tick(); }
+    return res;
+  };
+  // The name of a record for a message, from a version we wrote (null when it cannot be read).
+  CP._undoName = async function (rid, version) {
+    try { var r = await this._openVersion(rid, version); return r ? r.name : null; } catch (e) { return null; }
   };
 
   // low-level building blocks (tests, test vectors, tools such as wds-recover); not part of the app API and not exported

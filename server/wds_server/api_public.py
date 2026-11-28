@@ -20,6 +20,7 @@ PREFIX = "/datastore/api/v1"
 def scope_doc(svc, row, *, admin: bool = False, conn=None) -> dict:
     limits = svc.scope_limits(row)
     public_limits = {k: limits[k] for k in ("history_versions", "max_envelope_bytes", "max_value_bytes", "vault_bytes")}
+    public_limits["history_days"] = svc.history_days(row["scope_id"])  # days of end-of-day states (not a per-scope setting)
     doc = {
         "scope": row["scope_id"],
         "name": row["name"],

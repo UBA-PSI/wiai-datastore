@@ -174,6 +174,7 @@ Zweck ist der Schutz Ihrer Daten vor bekannten, bereits veröffentlichten Passph
 <li>Tresordaten: bis Sie den Tresor löschen oder die App gelöscht wird. Gelöschte Tresore entfernen wir endgültig {purge} Tage nach dem Löschen,
 Tresore ohne Daten {empty} Tage nach dem Anlegen.</li>
 <li>Frühere Versionen eines Datensatzes: die letzten N Versionen, N legt die App fest (Standard 10).</li>
+<li>Frühere Stände des Tresors: für jeden der letzten 30 Tage der Stand am Ende des Tages, auch von gelöschten Einträgen. Wird der Speicherplatz knapp, entfallen die ältesten zuerst.</li>
 <li>Antworten der Passwortprüfung: bis zu 24 Stunden im Arbeitsspeicher des Servers; sie enthalten keine Angaben zu Ihrer Person.</li>
 <li>Dashboard-Sitzungen: bis zur Abmeldung oder zum Ablauf (Abschnitt 5).</li>
 <li>Protokoll der Dashboard-Aktionen: {audit_days // 365} Jahr, danach wird es gelöscht.</li>
@@ -287,6 +288,7 @@ The purpose is to protect your data against known, already published passphrases
 <li>Vault data: until you delete the vault or the app is deleted. Deleted vaults are removed for good {purge} days after deletion;
 vaults without data {empty} days after creation.</li>
 <li>Earlier versions of a record: the last N versions, where the app sets N (default 10).</li>
+<li>Earlier states of the vault: for each of the last 30 days, the state at the end of that day, also of deleted entries. If storage runs short, the oldest are dropped first.</li>
 <li>Answers of the password check: up to 24 hours in the server's memory; they contain nothing about you as a person.</li>
 <li>Dashboard sessions: until logout or expiry (section 5).</li>
 <li>Log of dashboard actions: {audit_days // 365} year, then it is deleted.</li>

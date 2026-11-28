@@ -1,17 +1,16 @@
 # Using an app with WIAI Datastore
 
-Apps of the University of Bamberg that show this storage keep your data on a faculty server, **encrypted on your device
-before it is sent**. This page explains what you need, what to keep safe and who can see what. [Deutsche Fassung]({{base}}/docs/users.de)
+Apps that point to the WIAI Datastore process your data only on your device and keep it **encrypted** on a faculty server: the app encrypts it before it is sent. You can then reach your data from several devices and invite a stand-in or a small team. This page explains what you need, what to keep safe and who can see what. [Deutsche Fassung]({{base}}/docs/users.de)
 
 ## What you need
 
-1. **A join code** from the person who runs the app. You need it once, to create your vault.
+1. **A join code** from the person who runs the app. You need it once, to create your vault. A vault is your encrypted storage space in the app.
 2. **A passphrase of your own**, at least 12 characters. Four or more unrelated words work well ("purple elephant marching slowly").
    The app rejects very common passphrases (also German ones such as "ichliebedich123") and passphrases that appear in known data breaches. If the breach check cannot be reached, the app asks for a stronger passphrase. When you choose a passphrase, your browser sends the first five characters of a checksum of the passphrase to the faculty's server, which asks the Pwned Passwords service (USA) on your behalf; the service sees neither the passphrase nor your IP address.
-3. **Your access sheet.** After creating your vault the app shows it: your **access ID** (five groups of four characters) and your
-   **emergency code**. Print it or save it, and keep it apart from your computer.
+3. **Your access sheet.** After creating your vault the app shows it: your access ID (five groups of four characters) and your
+   emergency code. Print it or save it, and keep it apart from your computer.
 
-**Nobody can reset your passphrase.** The server does not know it. If you lose it, only the recovery procedure below helps.
+**Nobody can reset your passphrase.** The server does not know it. If you lose it, only the procedure under "Recovery if you forget the passphrase" below helps.
 
 ## Access ID, passphrase, emergency code
 
@@ -23,14 +22,14 @@ before it is sent**. This page explains what you need, what to keep safe and who
 
 ## On a new device or after clearing the browser
 
-Open the app, enter your access ID and your passphrase. The app says
-"This device is new to your vault." That is normal.
+Open the app and enter your access ID and your passphrase. The app says
+"This device is new to your vault." That is normal. From then on you see the same data on each device.
 
 ## Sharing
 
-Owners share their whole vault: in the app choose **Vault**, pick a role and create an invite code.
+Owners share their whole vault: in the app choose **Vault**, pick a role and create an invite code. A stand-in, for example, gets "Can edit", and you revoke their access when the stand-in period ends.
 
-- **Can edit**: can read and change. **Read only**: can only read.
+- **Can edit**: can read and change. **Read only**: can only read. Invited people see the whole vault.
 - Send the code over another channel than the app itself (in person, a chat). It expires after 2 days.
 - The other person enters the code in the app and chooses a **passphrase of their own**. You see "An invitation was redeemed."
 - **Revoke** ends someone's access at once. The app then re-encrypts all data under new keys; this takes a while for large
@@ -42,17 +41,30 @@ Owners share their whole vault: in the app choose **Vault**, pick a role and cre
 The app asks before it overwrites anything. The standard dialog says "Another device or person saved a newer version" and offers
 **Keep theirs** and **Keep mine**. The version you do not keep stays in the history and can be restored. Apps may show a history of earlier versions.
 
+## Go back to an earlier day
+
+As the owner you can put the whole vault back to how it was at the end of an earlier day, for example when a faulty new version of the app emptied entries. For this the server keeps, for 30 days, the state at the end of each day on which something changed (German time). The app itself needs nothing for it.
+
+1. Open [{{base}}/export/]({{base}}/export/), enter the app ID and your access ID, choose **Unlock** and enter your passphrase in the next window.
+2. Under **Go back to an earlier day**, pick a day and choose **Check**. The page shows which entries would be put back to that day and which would be removed. Nothing changes yet.
+3. Download the export first (same page, **Download everything as ZIP**), close the app on all devices, confirm that, and choose **Restore**.
+
+- Entries that changed since that day get their state of that day back; entries that did not exist then are removed. Your other devices and invited people see this like any other change.
+- The state before the restore stays in the history. In the same browser the page then offers **Undo the restore of …**.
+- Invited people cannot restore, not even with "Can edit". To get back a single entry, use the app's history if the app shows one.
+- The daily states count against your vault's storage. When it runs short, the server removes the oldest daily states first; the page lists entries that have no state from the chosen day and leaves them as they are.
+
 ## What the faculty can see
 
 In short: **Data is end-to-end encrypted; the faculty holds a recovery key for emergencies.** The details:
 
-- The server stores only encrypted data. It sees which app you use, how many items you have, how large they are, when they
-  changed and how many people have access (as anonymous entries). It does not see names, texts or files.
+- The server stores only encrypted data. It sees which app you use, how many items you have, how large they are, when data is
+  saved and read and how many people have access (as anonymous entries). It does not see names, texts or files. The only people it knows by name are the staff who create and manage an app in the dashboard; a person using an app appears to the server only as a vault without a name.
 - Server logs of the web server are switched off for this service. IP addresses are used for rate limiting in memory only.
 - **The exception:** the faculty keeps a recovery key (escrow key), stored offline by the operator. Whoever holds this key can decrypt every
-  vault. It is used only in the recovery procedure below, and every use is logged.
+  vault. It is used only in the procedure for a forgotten passphrase, and every use is logged.
 - The app itself sees your data while it runs. Use only apps you trust.
-- Encrypted backups of the server exist. After you delete data or someone loses access, old copies remain in backups for the
+- Earlier versions stay on the server, encrypted, also of deleted entries: the last 10 versions of each entry (the operator can set another number for an app) and the daily states of up to 30 days. Encrypted backups of the server exist as well: after you delete data or someone loses access, old copies remain in backups for the
   retention period named in the [privacy information]({{base}}/privacy).
 
 ## Recovery if you forget the passphrase

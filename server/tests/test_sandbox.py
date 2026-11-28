@@ -102,7 +102,7 @@ class Configuration(unittest.TestCase):
 
 class Migration(SandboxCase):
     def test_meta_table_exists(self):
-        self.assertEqual(SCHEMA_VERSION, 5)
+        self.assertEqual(SCHEMA_VERSION, 7)
         self.assertEqual(self.env.sql("PRAGMA user_version")[0][0], SCHEMA_VERSION)
         with self.env.svc.db.connection() as conn:
             self.assertIsNone(sandbox.meta_get(conn, "nope"))

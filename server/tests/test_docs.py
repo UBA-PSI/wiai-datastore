@@ -365,6 +365,8 @@ class RepositoryDocuments(unittest.TestCase):
                 continue
             body = path.read_text(encoding="utf-8")
             for word in gone:
+                if word == "exportAll" and path.name == "export.html":
+                    continue  # the tool API of the export and restore page (store.vaultTool().exportAll), not an app name
                 self.assertNotIn(word, body, path.name + " still has " + word)
 
     def test_porting_guide_has_the_load_bearing_parts(self):
@@ -416,6 +418,23 @@ class RepositoryDocuments(unittest.TestCase):
         self.assertIn("Prüfsumme", de)
         self.assertIn("app ID", en)
         self.assertIn("App-ID", de)
+
+    def test_export_page_has_the_restore_texts_in_both_languages(self):
+        from wds_server.prompt import PRIVACY_DE, PRIVACY_EN
+        page = self.c.get("/datastore/export/").text
+        for text in ("Go back to an earlier day", "Auf einen früheren Tag zurückgehen", "Only the owner of the vault can restore it.",
+                     "Nur die Eigentümerin oder der Eigentümer des Tresors kann ihn wiederherstellen.", "I have closed the app on all devices.",
+                     "Ich habe die App auf allen Geräten geschlossen.", "Run the restore again", "Wiederherstellung noch einmal ausführen",
+                     "Undo the restore of", "rückgängig machen", "vaultTool", PRIVACY_EN, PRIVACY_DE):
+            self.assertIn(text, page)
+        self.assertNotIn("The server only ever sees encrypted data", page)  # the escrow exception must not be left out (PLAN 2)
+
+    def test_export_page_takes_the_newest_library(self):
+        with open(os.path.join(self.env.config.client_dir, "wds-1.1.0.js"), "wb") as fh:
+            fh.write(b"library with the tool API")
+        page = self.c.get("/datastore/export/").text
+        self.assertIn('src="https://wiai.uni-bamberg.de/datastore/client/wds-1.1.0.js"', page)
+        self.assertNotIn("wds-1.0.0.js", page)
 
     def test_export_page_is_standalone(self):
         page = self.c.get("/datastore/export/").text

@@ -17,6 +17,8 @@ from .ratelimit import RateLimiter
 from .util import b64u_decode, max_envelope_bytes
 
 HISTORY_FLOOR_SECONDS = 600
+HISTORY_DAYS = 30  # completed days whose end state of the vault is kept (PROTOCOL 5.3); not configurable
+HISTORY_TZ = "Europe/Berlin"  # the days are Berlin days
 INVITE_MAX_SECONDS = 15 * 86400
 # Roster versions per vault (PROTOCOL 7.1/8.6): ordinary changes stop at the soft cap; versions that remove a slot, drop
 # an epoch, adopt a renewal or switch escrow may continue up to the hard cap so that revocations stay possible.
@@ -105,6 +107,10 @@ class Service:
         except OSError:
             pass
         return best[1] if best else "1.0.0"
+
+    def history_days(self, scope_id: str) -> int:
+        """Days of end-of-day states kept for a scope: none in the sandbox, whose vaults are wiped every night."""
+        return 0 if self.is_sandbox(scope_id) else HISTORY_DAYS
 
     def is_sandbox(self, scope_id: str) -> bool:
         sb = self.config.sandbox

@@ -86,6 +86,7 @@ Operator defaults and ceilings are in `[limits.defaults]` and `[limits.ceilings]
 | `scope_bytes` | 2 GB | 10 GB |
 | `max_vaults` per scope | 50 | 500 |
 | `history_versions` per record | 10 | 50 |
+| `history_days` (daily states, below) | 30 | fixed, not a setting |
 
 - The sum of all scopes' byte limits must stay below 70 % of the data disk; the command refuses limits beyond that. Grow the disk before
   raising ceilings.
@@ -100,6 +101,12 @@ Operator defaults and ceilings are in `[limits.defaults]` and `[limits.ceilings]
 - Rate limits (`[ratelimit]`): failed authentication counts, 60 per IP per minute, 10 per access ID and IP per minute, 30 vault creations
   per IP per hour; the breach check counts every request (`pwned`, 120 per IP per minute). Client IPs come from `X-Forwarded-For`, trusted from the reverse proxy only (`--forwarded-allow-ips`).
 - **Breach check.** The passphrase dialogs ask this server (`GET {{api_url}}/pwned/<5 hex>`), which asks `api.pwnedpasswords.com` over https on their behalf (answers cached 24 hours, padded, the prefix is never logged next to an address). The server must be allowed to make that outbound connection; if it is not, the answer is 503 and the dialogs ask for a stronger passphrase instead (`pwned_url` in `[server]`, empty = off).
+- **Daily states.** Besides the last `history_versions`, the server keeps for each record the version that was current at the end of each of the last 30 completed Berlin days
+  (also deletions), so that the owner can put the whole vault back to the end of a chosen day on `{{base}}/export/` (the owner's browser rewrites the old values as new versions; there is no snapshot table,
+  no nightly job and no operator tool). The window is fixed (`history_days` in the scope document and in `usage`, 0 in the sandbox). The states count against `vault_bytes` and `scope_bytes`; worst case per record is
+  `history_versions` + 30 stored versions. When a write would exceed a quota the server first drops these day-only versions, oldest first (in the whole scope when `scope_bytes` is the limit), and refuses with `507` only when that is not enough;
+  unchanged apps never get a `507` because of them. Days before the update have no states (the restore reports such entries as "no state from that day"); a history purge of a record removes its states too.
+  The hourly sweep visits every record that has more than `history_versions` versions, so a vault with day states keeps costing a little each hour.
 - Vaults without any record are purged after 7 days; deleted vaults after 30 days; the maintenance sweep runs inside the service every hour.
 
 ## 5. Read-only mode
@@ -122,6 +129,10 @@ wiai-datastore-deploy                  # the operator's deployment script (not i
 - **Releasing a library version:** `node client/build.mjs --freeze` after the version has been tested. Frozen files are immutable: every app embeds their SRI hash.
   A change needs a new version number in `client/package.json`. Old versions stay in `client/dist` (and on the server) forever. `library_deprecated` in the
   configuration lists versions that should show the "outdated library" notice.
+- **Rollout of the daily states (library 1.1.0).** 1. Deploy the server with `library_latest = 1.0.0` in `[server]`: the retention starts collecting states, the export page and the documents still name 1.0.0 and the page offers export only.
+  The start runs schema migrations 6 and 7 (an index on `record_versions`, the column `records.created`); an older server refuses the newer schema, so take a backup (section 7) before the deploy if a way back is wanted.
+  2. Release 1.1.0 (`node client/build.mjs --freeze`), deploy it and remove the pin: the documents, the dashboard snippet and the export page switch to 1.1.0 and the page offers the restore. 3. Announce after that. 1.0.0 stays in `client/dist`; apps that embed it keep working and benefit without any change.
+  A downloaded `wds-export.html` embeds the library hash of the day it was downloaded; a copy saved with 1.0.0 still exports.
 - The documentation and the export page read `docs/site` on every request and take the script tag and its hash from `client/dist/hashes.json`; a deploy is enough.
 - After each deploy: open `{{base}}/`, `{{base}}/docs/integration` and `{{base}}/export/`, check the library hash on integration against `client/dist/hashes.json`.
 

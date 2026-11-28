@@ -3,7 +3,7 @@
 // bundle built from client/src with exactly those escrow keys pinned (so the production code path for pinned escrow keys is
 // the one under test). Nothing here talks to the fake server of the UI tests.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync, readdirSync, statSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -115,6 +115,17 @@ export async function startStack() {
   const pins = [escrow.current.id, escrow.spare.id];
   const bundleDir = join(tmp, 'bundle');
   const built = build({ escrowPins: pins, retiredEscrow: [], dist: bundleDir, testHooks: true });
+  // While the version under test is not released, the apps and documents of the repository still carry the hash of the newest released (frozen)
+  // version, and the specs of the examples write the hash of the bundle under test into copies of them. So that those copies find a file, the run serves
+  // the bundle under test also under the names of the frozen versions (the same bytes, hence the same hash) and lists them in its hashes.json.
+  const own = JSON.parse(readFileSync(join(bundleDir, 'hashes.json'), 'utf8'));
+  for (const [v, e] of Object.entries(JSON.parse(readFileSync(join(CLIENT_DIR, 'dist', 'hashes.json'), 'utf8')))) {
+    if (!e.frozen || v === built.version) continue;
+    copyFileSync(built.file, join(bundleDir, 'wds-' + v + '.js'));
+    writeFileSync(join(bundleDir, 'wds-' + v + '.js.sri'), built.sri);
+    own[v] = Object.assign({}, own[built.version], { file: 'wds-' + v + '.js', frozen: false });
+  }
+  writeFileSync(join(bundleDir, 'hashes.json'), JSON.stringify(own, null, 2) + '\n');
   const operatorToken = 'wdsop.' + b64u(randomBytes(32));
   const operatorHash = b64u(createHash('sha256').update(operatorToken).digest());
   const pwned = await startPwnedUpstream();
@@ -214,6 +225,14 @@ export function expireInvites(stack, slotIds) {
   const code = 'import sqlite3,sys,time\nc=sqlite3.connect(sys.argv[1],timeout=30)\nfor s in sys.argv[2:]:\n    c.execute("UPDATE slots SET expires=? WHERE slot_id=? AND redeemed IS NULL",(int(time.time())-5,s))\nc.commit()\n';
   const r = spawnSync(pythonBin(), ['-I', '-c', code, stack.db, ...slotIds], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error('could not expire the invites: ' + r.stderr);
+}
+
+// Time travel for the daily states (PROTOCOL 5.3): every version of the vault was written `seconds` earlier. This test helper edits the
+// temporary database of the run; the server has no hook for it.
+export function backdate(dbPath, vaultId, seconds) {
+  const code = 'import sqlite3,sys\nc=sqlite3.connect(sys.argv[1],timeout=30)\nn=int(sys.argv[3])\nc.execute("UPDATE record_versions SET created=created-? WHERE vault_id=?",(n,sys.argv[2]))\nc.execute("UPDATE records SET updated=updated-?, created=created-? WHERE vault_id=?",(n,n,sys.argv[2]))\nc.commit()\n';
+  const r = spawnSync(pythonBin(), ['-I', '-c', code, dbPath, vaultId, String(seconds)], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error('could not backdate the vault: ' + r.stderr);
 }
 
 // Fetch the escrow material, open the escrow slot's keyring entry with the escrow private key, and sign a roster version that

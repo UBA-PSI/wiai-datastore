@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
+from . import daystates
 from .errors import ApiError, bad_request, read_only
 from .sandbox import evict_until, wipe_instants
 from .service import INVITE_MAX_SECONDS, ROSTER_BYTES_CAP, ROSTER_HARD_CAP, ROSTER_SOFT_CAP
@@ -326,16 +327,32 @@ def apply_roster(svc, conn, vault_row, parsed: ParsedRoster, keyring: dict, new_
             if total > ROSTER_BYTES_CAP:
                 raise ApiError(507, "quota_exceeded", "The roster history of this vault is too large.",
                                extra={"limit": "roster_bytes"})
-            if vault_row["bytes"] + total > limits["vault_bytes"]:
+            # Day states are a bonus: like a record write, an invitation drops them (oldest first) before it is refused.
+            keep, days = limits["history_versions"], svc.history_days(vault_row["scope_id"])
+
+            def vault_fits():
+                used = conn.execute("SELECT bytes FROM vaults WHERE vault_id=?", (vault,)).fetchone()[0]
+                return used + total <= limits["vault_bytes"]
+
+            if not vault_fits() and days:
+                daystates.make_room(conn, [vault], keep, now, vault_fits)
+            if not vault_fits():
                 raise ApiError(507, "quota_exceeded", "The vault quota is exhausted.", extra={"limit": "vault_bytes"})
+
             def scope_total():
                 return conn.execute("SELECT COALESCE(SUM(bytes + roster_bytes),0) FROM vaults WHERE scope_id=?",
                                     (vault_row["scope_id"],)).fetchone()[0]
 
-            fits = scope_total() + size <= limits["scope_bytes"]
+            def scope_fits():
+                return scope_total() + size <= limits["scope_bytes"]
+
+            fits = scope_fits()
+            if not fits and days:
+                ids = [x["vault_id"] for x in conn.execute("SELECT vault_id FROM vaults WHERE scope_id=?", (vault_row["scope_id"],))]
+                daystates.make_room(conn, ids, keep, now, scope_fits)
+                fits = scope_fits()
             if not fits and svc.is_sandbox(vault_row["scope_id"]):
-                fits = evict_until(svc, conn, vault_row["scope_id"], lambda: scope_total() + size <= limits["scope_bytes"],
-                                   exclude=vault)
+                fits = evict_until(svc, conn, vault_row["scope_id"], scope_fits, exclude=vault)
             if not fits:
                 raise ApiError(507, "quota_exceeded", "The scope quota is exhausted.", extra={"limit": "scope_bytes"})
 

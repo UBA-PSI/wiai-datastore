@@ -1,6 +1,6 @@
 # Porting an existing app to WIAI Datastore
 
-You port an app that exists already: it keeps its screens and logic, and what changes is where its data lives. The script tag, the policy and the API are in [integration.md]({{base}}/docs/integration.md); read it first.
+You port an app that exists already: it keeps its screens and logic, and what changes is where its data lives. An app that collects the data of many people in one place (a survey, a sign-up list) does not fit: every person gets a separate vault (llms.txt, "What fits"). The script tag, the policy and the API are in [integration.md]({{base}}/docs/integration.md); read it first.
 
 ## 1. Inventory
 

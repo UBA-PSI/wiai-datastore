@@ -1172,3 +1172,106 @@ and `client/dist/hashes.json` says `"frozen": true`. The three places that carry
 | `wds-verify examples/zeit-notizen/index.html --target mock --hashes client/dist/hashes.json` | 32 passed, 0 failed, 0 warnings |
 
 Nothing committed or deployed.
+
+## Round L: daily vault states and owner restore (library 1.1.0)
+
+### Input
+
+Owner decision: keep the state of each vault at the end of each of the last 30 days, so that the owner can put the whole vault back after a bug autosaved empty data. Only the owner restores, no app changes (apps embed the frozen 1.0.0 and benefit), the restore runs on a page the datastore serves, only changed days are kept, retained versions count against the quota. The plan of the round (advisor memo adopted with corrections) was followed; deviations are listed below.
+
+### Decisions as applied
+
+- **No snapshot table, no nightly job.** The history retention rule was widened (PROTOCOL 5.3): besides the last `history_versions` and the versions younger than 600 s, a version is kept when it was current at a Berlin midnight inside the window (its successor is not older than the end of the oldest window day and was written on a later Berlin day). Tombstones count. `server/wds_server/daystates.py` holds the date arithmetic, `make_room` and the two queries; `prune_record(conn, vault, record, keep, now, days)` takes the new argument from `svc.history_days(scope)` (30; 0 in the sandbox).
+- **Why the client rewrites.** The record AAD binds the version, the commitments are per version and clients keep a pin per record, so the server cannot roll back. A restore is the owner's client writing the old values as new versions (`If-Match` on the version seen when planning); other devices see an ordinary change, the state before stays in the history and the restore can be undone while those versions exist.
+- **Endpoint `GET /vaults/{v}/states`** (owner only, allowed in read-only mode and in suspended scopes): days with changes (newest first, completed days only), or per record the version current at the end of a day (paged). `version` null and `oldest` > 1 means unknown (pruned before the rule, purged, dropped for quota); `oldest` = 1 means the record did not exist then. Migration 6 adds `record_versions(vault_id, created)`. `history_days` is published in the scope document and in `usage` (not a per-scope limit).
+- **Quota.** Under pressure the server drops day-only versions (beyond the newest `history_versions`, older than 600 s) oldest first, in the vault for `vault_bytes` and in the whole scope for `scope_bytes`, before it answers `507`; unchanged apps never get a `507` because of day states. Dropping the vault-wide oldest candidate removes the oldest retained version of its record, so the retained versions stay a suffix and "unknown" stays distinguishable from "absent". A restore does not rely on that: the plan refuses (`restore_too_large`) when the target values do not fit the free space.
+- **Library 1.1.0** (general release, not frozen in this round): Client methods `dayStates`, `planDayRestore`, `runDayRestore`, `undoDayRestore` and the UI object `store.vaultTool()` (`exportAll`, `days`, `plan`, `run`, `undoInfo`, `undo`, `finishRekey`, `role`). Not for apps, not in llms.txt or integration.md. The run writes items, then the `.index` records, then deletions; a `412` is reported as a conflict and never forced; the undo log (record IDs and versions) is kept in localStorage under `wds:<scope>:<accessId>:restore-undo`. 1.0.0 bytes and hash are unchanged (`git diff client/dist/wds-1.0.0.*` is empty, hashes.json keeps `frozen: true`).
+- **Page.** `docs/site/export.html` is now export and restore: unlock, ZIP button, owner-only restore (day list, check, summary with names, confirmation, progress, conflicts with "run again", undo), messages for `rekey_pending` (with "finish re-encryption"), `read_only`, `scope_suspended`, `restore_too_large`. A library without `vaultTool` (a page saved with 1.0.0) still exports through the vault dialog. The intro now carries the official privacy sentence instead of "the server only ever sees encrypted data" (escrow exception, PLAN 2).
+- **Index `v` is not patched on restore.** `v` only makes the merge ignore older upserts; restored entries carry the item versions of that day, later upserts carry higher ones. Covered by a browser test (a collection after a restore: reload the list, edit an item, no orphan or duplicate).
+- **Purge of a record's history** removes its day states too; the restore then reports the record as "no state from that day".
+
+### Rejected
+
+- A snapshot table or a nightly job: more state, a second retention rule, and no gain over the widened rule.
+- An `at=` parameter on the record endpoints: one extra query per record; `?day=` pages over all records instead.
+- Patching the collection index `v` on restore (see above).
+- Restore in the vault dialog, partial restore, restoring today, a configurable window: not wanted for v1 (owner decisions).
+
+### Deviations from the plan
+
+- The tool wrapper of `vaultTool()` reports only authentication, integrity and version errors through the library's own notices (`reportError`); offline, quota and conflict errors go to the page, which words them itself (the library's offline dialog and quota line would appear on top of the page's message).
+- The "1.0.0 app against the new server" integration test uses the bytes of `client/dist/wds-1.0.0.js` with the escrow pins of the test run swapped in: the frozen file pins the production escrow keys, which the test servers do not hold.
+- The integration stack serves its bundle under test also under the names of the frozen versions (same bytes) and lists them in its `hashes.json`, because the apps and documents in the repository still carry the hash of the newest released version (1.0.0) while 1.1.0 is unreleased. The examples spec compares the documents with the newest frozen version.
+- `tools/test/verify-static.test.mjs`: the "outdated clone" case takes the other versions from `HASHES`, so that the unreleased 1.1.0 does not make the clone count as newer.
+- The tool member `exportAll` of `vaultTool()` is exempt in `test_docs` (the check that bans the removed app names looks at every file of `docs/site`).
+- Not written in this round (assigned to the documentation step with the writing skill): `users.de.md`, `users.en.md` and `pages/` (the "Go back to an earlier day" section, the 30 days). Written: PROTOCOL.md, PLAN.md, the operator notes, llms.txt line 26, the privacy page (§7 in both languages).
+
+### Operator notes for the rollout
+
+1. Deploy the server first with `library_latest = 1.0.0` in `[server]`: migration 6 runs, retention starts collecting; documents and the export page still name 1.0.0 and the page offers export only. The first hourly sweep applies the rule to existing records (days before the update have no states).
+2. Release 1.1.0 (`node client/build.mjs --freeze`), update the hash in `examples/zeit-notizen/index.html`, `tools/test-apps/{good,bad}/index.html` and the places that carry it, deploy, remove the pin. The documents, the dashboard snippet and the export page switch to 1.1.0.
+3. Announce after that.
+The hourly sweep visits every record with more than `history_versions` versions, so a vault with day states costs a little every hour (accepted). Worst case per record: `history_versions` + 30 stored versions.
+
+### Test counts
+
+| Suite | Result |
+|---|---|
+| `scripts/test-server.sh` | 544 tests OK (512 before; 29 in `test_daystates.py`) |
+| `scripts/test-client.sh` | 145 node tests OK, 90 Playwright cases passed (Chromium) |
+| `scripts/test-tools.sh` | 108 passed |
+| `WDS_BROWSERS=chromium scripts/test-integration.sh` | 58 passed |
+| `scripts/test-examples.sh` | 30 passed (Chromium) |
+| `scripts/check-public.sh` | clean (178 files) |
+
+Nothing committed, pushed or deployed.
+
+### Round L, review fixes
+
+An adversarial review of the round found the following. Every finding was checked against the code first.
+
+- **Restore and quota (findings on `restore_too_large`, scope quota, `roster_bytes`).** Real. The plan compared the size of the old values with `vault_bytes - usage.bytes`, but day states fill a busy vault on purpose, so the free space is close to zero exactly where the feature matters, and the check ignored `roster_bytes` and the scope quota. It also could not keep its promise: the restore's own writes make the server drop day states, and those could be the targets not yet read. Now: a record `PUT` may carry `?keep_day=YYYY-MM-DD` (the restore sends its day); `make_room` then spares, in the writing vault, for each record the version current at the end of that day and everything newer, and drops only older versions (so the retained versions stay a suffix). This holds for the vault quota and for the scope quota. The client no longer checks free space; it refuses (`restore_too_large`, `free` = the size of a vault) only when the old values cannot fit in a vault at all. A restore that runs out of room anyway reports the record as failed (`quota_exceeded`) and can be undone. No new header, so no CORS change; a server without the feature ignores the parameter.
+- **Roster POST without `make_room`.** Real. A non-protective roster change (invite, new slots, role change) answered `507` in a vault or scope full of day states. It now drops day states like a record write does. Test: `test_roster_change_drops_day_states_before_507_vault` and `..._scope`.
+- **Other tenants' day states go for one vault's writes (scope quota).** Rejected as a defect, documented as a property: the scope quota is shared by definition, retained versions already count against it, and unchanged apps must never get a `507` because of day states. PLAN 10.1 and PROTOCOL 5.3 now say it. A fairer order (own vault first) was not added: it would not help the vault that is hit when the scope is full for other reasons, and it is one more rule.
+- **Privacy wording.** Real. "the last 30 days on which something changed" reads as the last 30 days with changes. Now: for each of the last 30 days, the state at the end of the day; the oldest go first when storage runs short (both languages, `test_privacy`).
+- **PLAN text "staleness cannot be detected".** Partly right. The server's times are not authenticated and the writer's time inside a record is that device's clock, so a check of the target against the end of the day would raise false alarms (clock skew of hours) or, with a wide margin, catch nothing. No check was added; PLAN 2 now says exactly what is and is not checked.
+- **Record created after the day, early versions pruned (class "unknown").** Real, reproduced. After more than `history_versions` saves the first versions of a new record are gone, so `oldest > 1` was the normal case and a restore kept every record that a buggy app version had created. Migration 7 adds `records.created` (set at the first write; backfilled from version 1 where it is still stored, otherwise NULL). `GET …/states?day=` returns it as `created`; version null with `created` at or after `end` (or `oldest` = 1) means "did not exist", else "unknown". Records of before the migration with pruned early versions stay "unknown", which is the safe reading (nothing is deleted on a guess).
+- **Undo log lost or overwritten (three findings).** Real. The log was written only when a run ended, and a run of the same day replaced it. Now the log is written entry by entry (`onEntry`), a run of the same day continues it (an entry for a record that the earlier run wrote takes the earlier "before"), and a run of another day starts a new one. An undo removes each entry as it is settled (`onSettled`: done, conflict and gone are final, failed stays), so a cut-off undo goes on without reporting its own earlier work as "changed since", and entries that failed for want of room stay for another try.
+- **Page: a plan outlives the choice of day.** Real. Choosing another day now drops the plan and its summary; the summary names the day it was made for; the restore only runs a plan of the selected day.
+- **Page: wrong text with a library without the tool API.** Real in the first rollout step (the served page loads 1.0.0). The text no longer says the page was saved with an old library; it says that restoring is not available at the moment and that a copy saved earlier may need to be saved again.
+
+Tests added: `test_daystates.py` (roster drops, `keep_day` protection at vault and scope level, `keep_day` validation, absent versus unknown, migration 7), `day-restore.test.mjs` (absent after pruning, the day on every write, `onEntry`, `onSettled` and a cut-off undo), `restore-page.spec.mjs` (plan dropped on day change, a cut-off run that is run again is undone as a whole). The integration helper `backdate` shifts `records.created` with the versions.
+
+| Suite | Result |
+|---|---|
+| `scripts/test-server.sh` | 551 tests OK |
+| `scripts/test-client.sh` | 149 node tests OK, 92 Playwright cases passed (Chromium) |
+| `scripts/test-tools.sh` | 108 passed |
+| `WDS_BROWSERS=chromium scripts/test-integration.sh` | 58 passed |
+| `scripts/test-examples.sh` | 30 passed (Chromium) |
+| `scripts/check-public.sh` | clean (178 files) |
+
+Nothing committed, pushed or deployed.
+
+### Round L, documentation pass and final acceptance
+
+**Docs pass** (written with the prose-passes procedure; audiences: staff who build an app with Claude Code for README and the build parts of `pages/`, the people who use an app for `users.*.md` and the rest of `pages/`, Claude for `llms.txt` and `prompt.py`). It carries the owner's mental model: the datastore is for apps that process their data only on the person's own device; Claude can build such apps without touching the sensitive data; the server sees no content, only who creates an app (by name, in the dashboard) and, for the people who use it, nameless vaults with sizes and the times of saves and reads; several people may share the data of one vault, and then the app keeps records small and merges changes so that they do not overwrite each other (Claude programs that when asked). Changed: README (new order: what it is for, what fits, what the faculty can see, getting started, limits with a row for daily states, how it works), `users.de.md`/`users.en.md` (vault explained, new section "Auf einen früheren Tag zurückgehen" / "Go back to an earlier day", the 30 days and the 10 versions), `pages/index.html` and `en.html` (same, `id="zurueck"`/`id="earlier-day"`, link "Exportieren und wiederherstellen"), `llms.txt` (section "What fits", daily states in the limits line), `prompt.py` (one bullet: invented data only, pointer to "What fits"; the privacy sentence is unchanged), two lines in `integration.md`, one in `porting.md`. In German prose "zurücksetzen" names the day restore, "Wiederherstellung" stays for recovering access (and the button label).
+
+**Final acceptance.**
+- `client/dist/wds-1.0.0.js` hashes to the SRI in its `.sri` file and in `hashes.json` (`frozen: true`); `git diff client/dist/wds-1.0.0.*` is empty. `node client/build.mjs` rebuilds `wds-1.1.0.js` byte-identically (unfrozen).
+- Docs, PLAN.md and PROTOCOL.md checked against the code (retention rule, `keep_day`, `created`, `/states`, `history_days`, owner-only, the page at `/export/`); the privacy page names the daily states in both languages.
+- Fixed here: the node test "commit mismatch aborts, with what was done so far" was flaky (about one run in three): it forged the target of a fixed record, and the run order follows the record IDs, so sometimes nothing had been written before the forged record. It now forges the target of the last item put of the plan. PLAN 11 (tables) now names migrations 6 and 7; operator.md, rollout step 1, says that the deploy runs migrations 6 and 7, that an older server refuses the newer schema, and to take a backup first.
+- Not changed, for the release step: `examples/zeit-notizen/index.html` and `tools/test-apps/*` keep the 1.0.0 hash until 1.1.0 is frozen; `tools/lib/wds-mock.mjs` has no `history_days` (optional).
+
+**Operator notes.** Back up the database, then deploy the server with `library_latest = 1.0.0` in `[server]` (migrations 6 and 7 run at start; the backfill of `records.created` reads version 1 of each record once). Retention starts with the deploy; earlier days have no states. Then freeze 1.1.0, update the hash in the example app and the test apps, deploy, remove the pin. Announce after that.
+
+| Suite | Result |
+|---|---|
+| `scripts/test-server.sh` | 551 tests OK |
+| `scripts/test-client.sh` | 149 node tests OK, 92 Playwright cases passed |
+| `scripts/test-tools.sh` | 108 passed |
+| `scripts/test-integration.sh` (Chromium, Firefox, WebKit) | 170 passed, 4 skipped (Chromium-only checks of wds-verify) |
+| `scripts/test-examples.sh` | 30 passed |
+| `scripts/check-public.sh` | clean (178 files) |
+
+Nothing committed, pushed or deployed.

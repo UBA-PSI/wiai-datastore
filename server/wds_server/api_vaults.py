@@ -220,7 +220,8 @@ def _usage(svc, auth):
             limits = svc.scope_limits(scope)
     return {"bytes": v["bytes"], "records": records, "versions": versions, "old_epoch_blobs": old,
             "read_only": svc.read_only(),
-            "limits": {k: limits[k] for k in ("history_versions", "max_envelope_bytes", "max_value_bytes", "vault_bytes")}}
+            "limits": {**{k: limits[k] for k in ("history_versions", "max_envelope_bytes", "max_value_bytes", "vault_bytes")},
+                       "history_days": svc.history_days(v["scope_id"])}}
 
 
 async def get_usage(request):

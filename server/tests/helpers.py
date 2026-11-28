@@ -261,7 +261,7 @@ class Vault:
         return b64(sha256(name.encode()))
 
     def put(self, name, *, size=100, epoch=None, if_match=None, if_none_match=False, commit=True, env_bytes=None,
-            headers=None, rid=None, auth=None):
+            headers=None, rid=None, auth=None, query=""):
         rid = rid or self.rid(name)
         h = dict(auth or self.auth)
         if if_match is not None:
@@ -272,7 +272,7 @@ class Vault:
             h["WDS-Commit"] = b64(os.urandom(32))
         h.update(headers or {})
         data = env_bytes if env_bytes is not None else envelope(1, self.epoch if epoch is None else epoch, size)
-        return self.c.put_bytes(f"{self.path}/records/{rid}", data, h)
+        return self.c.put_bytes(f"{self.path}/records/{rid}{query}", data, h)
 
     def get(self, name, rid=None, auth=None):
         return self.c.get(f"{self.path}/records/{rid or self.rid(name)}", auth or self.auth)

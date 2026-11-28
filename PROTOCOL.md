@@ -336,9 +336,32 @@ A tombstoned record is recreated with `If-Match` on the tombstone version. The c
 
 ### 5.3 History retention
 
-Per record the server keeps the latest `history_versions` versions (live and tombstones, including the latest).
-Versions younger than 600 seconds are never dropped by count. Pruning runs after each write in the same transaction
-and in a periodic sweep. All stored versions count against the quota.
+Per record the server keeps:
+
+- the latest `history_versions` versions (live and tombstones, including the latest);
+- every version younger than 600 seconds;
+- the **day states**: the version that was current at the end of each of the last `history_days` (7.1, 30) completed
+  Berlin days (`Europe/Berlin`; a day ends at the next local midnight), tombstones included.
+
+A version older than the first two rules is a day state when its successor (the next stored version) was created at or
+after the end of the oldest of those days and on a later Berlin day than the version itself. Records that did not change
+keep their last version for the whole window; a record that changed on a day keeps the last version of that day.
+Everything else is dropped. Pruning runs after each write in the same transaction and in a periodic sweep, so a day state
+expires when its day leaves the window. There is no snapshot table and no nightly job.
+
+All stored versions count against the quota. Day states are the only versions that are dropped for quota reasons: when a
+record `PUT` or a roster `POST` that adds or changes members (not a protective one, 6.3) would exceed `vault_bytes`, the server
+first drops day-only versions of that vault (versions beyond the latest `history_versions` and older than 600 seconds), oldest
+first, and when it would exceed `scope_bytes`, the same across all vaults of the scope (the scope quota is shared, so the days
+of one vault can go for the writes of another); it answers `507` only when that is not enough. A record `PUT` may carry
+`?keep_day=YYYY-MM-DD` (8.5): then, in the writing vault, the drops spare for every record the version that was current at the
+end of that day and everything newer, so that a restore never deletes what it still has to read. The latest `history_versions`, versions inside the 600
+seconds and the latest version are never dropped, so the retained versions of a record stay a contiguous run of the newest
+ones plus day states. The sandbox keeps no day states (`history_days` is 0). `DELETE …/versions` (history purge) removes the
+day states of the record too.
+
+The owner reads the states with `GET …/states` (8.5). A client restores a day by writing the old values as new versions
+(11): the server never rewrites history, because the record AAD binds the version number and clients keep a rollback pin.
 
 ---
 
@@ -497,6 +520,7 @@ vault "recovered by the faculty" for the UI.
 | `scope_bytes` | 2147483648 | 10737418240 | same, summed over the scope |
 | `max_vaults` | 50 | 500 | vaults per scope |
 | `history_versions` | 10 | 50 | versions kept per record (5.3) |
+| `history_days` | 30 | fixed | completed Berlin days whose end state is kept (5.3); 0 in the sandbox; published in `GET /scopes/{scope}` and `GET …/usage`, not a per-scope setting |
 
 **What counts toward `vault_bytes` and `scope_bytes`.** Record envelopes (every stored version) and roster bytes (body,
 signature and new slot blobs of every roster version; capped separately, 6.3 "Roster growth"). A record `PUT` compares
@@ -593,7 +617,7 @@ protection for that session.
 ```
 {"scope":"notenrechner-k7m2a9","name":"Notenrechner","status":"active"|"suspended",
  "enrollment":"join_code"|"open","read_only":false,
- "limits":{"history_versions":10,"max_envelope_bytes":…,"max_value_bytes":…,"vault_bytes":…},
+ "limits":{"history_versions":10,"history_days":30,"max_envelope_bytes":…,"max_value_bytes":…,"vault_bytes":…},
  "kdf":{"alg":"argon2id","m":65536,"p":1,"t":3,"v":19},
  "escrow":[{"id":"…","e_pub":"…","s_pub":"…","status":"current"},{"id":"…","e_pub":"…","s_pub":"…","status":"spare"}],
  "library":{"latest":"1.0.0","deprecated":["…"]},
@@ -708,6 +732,7 @@ stores the new KDF, token hash, blob, pending renewal, and the redemption time. 
 | `DELETE /vaults/{v}/records/{rid}/versions` | owner | – | `200 {"freed":bytes}` |
 | `GET /vaults/{v}/rekey[?after=<cursor>&limit=k]` | owner | – | `200` see below |
 | `PUT /vaults/{v}/records/{rid}/versions/{n}/rekey` | owner | envelope, `If-Match: "e<k>"` | `200 {"version":n,"epoch":e}` |
+| `GET /vaults/{v}/states[?day=YYYY-MM-DD&after=<rid>&limit=k]` | owner | – | `200` see below |
 | `GET /vaults/{v}/usage` | any | – | `200` see below |
 | `DELETE /vaults/{v}/recovery` | owner | – | `200 {"cancelled":true}` (`404` if none pending) |
 | `DELETE /vaults/{v}` | owner | – | `200 {"deleted":t,"purge_after":t+2592000}` |
@@ -754,15 +779,48 @@ tombstones).
 **Record PUT** headers: `Content-Type: application/octet-stream`, `Content-Length`, `If-Match` or
 `If-None-Match`, `WDS-Commit: <b64u 32 bytes>` (missing or malformed → `400 bad_request`). Server checks:
 type 0x01, flags 0, length 38…`max_envelope_bytes` (`413 value_too_large`), epoch = current
-(`409 epoch_changed`), precondition (5.2), quota after pruning, with the vault's roster bytes counted (7.1) (`507 quota_exceeded`, body
+(`409 epoch_changed`), precondition (5.2), quota after pruning and after dropping day states (5.3), with the vault's roster bytes counted (7.1) (`507 quota_exceeded`, body
 `{"limit":"vault_bytes"|"scope_bytes"}`). Response `{"version":n,"epoch":e,"size":bytes}` with `ETag: "n"`.
-Malformed envelopes → `400 malformed_envelope`.
+Malformed envelopes → `400 malformed_envelope`. The optional query parameter `keep_day=YYYY-MM-DD` (sent by a day restore, 11)
+only changes which day states are dropped for quota (5.3); a malformed value → `400 bad_request`, a server without the
+feature ignores it.
 
 **History list** `200`, newest first:
 
 ```
 {"id":"<rid>","current":n,"versions":[{"version":n,"epoch":e|null,"size":bytes,"created":t,"deleted":bool,"commit":"…"|null}, …]}
 ```
+
+**States** (owner only; allowed in read-only mode and in a suspended scope). Without `day`, `200`:
+
+```
+{"history_days":30,"timezone":"Europe/Berlin","today":"2026-11-28",
+ "days":[{"day":"2026-11-27","end":1764284400,"changes":12}, …]}
+```
+
+`days` lists, newest first, the completed days of the window (yesterday back to `today` − `history_days`) on which at least one
+stored version was created (`changes`: how many; `end`: Unix seconds of the next Berlin midnight). A day without changes
+has the state of the previous day with changes, so it is not listed. In the sandbox `history_days` is 0 and `days` is empty.
+
+With `day=YYYY-MM-DD` (and optional `after`, exclusive, and `limit`, default and maximum 1000), `200`:
+
+```
+{"day":"2026-11-27","end":1764284400,
+ "records":[{"id":"<rid>","current":n,"current_deleted":bool,
+             "version":n|null,"deleted":bool,"size":bytes,"epoch":e|null,
+             "oldest":n,"oldest_created":t,"created":t|null}, …],"next":"<rid>"|null}
+```
+
+Sorted by record ID, tombstoned records included. `version` is the newest stored version created before `end`, i.e. the
+record's state at the end of that day; for a tombstone `deleted` is true, `size` 0 and `epoch` null. `oldest` is the
+lowest stored version of the record and `oldest_created` its creation time; `created` is the time the record was first
+written (null for records of before the server kept it, unless version 1 is still stored). A client reads an entry as follows:
+`version` set means that version was the state; `version` null with `created` ≥ `end` (or `oldest` = 1) means the record did
+not exist then, even when its early versions have been pruned since; otherwise `version` null means unknown (the version was
+pruned before this feature existed, purged, or dropped for quota). Versions are fetched with `GET …/records/{rid}/versions/{n}`.
+Errors: `400 bad_request` for a malformed `day`, `after` or `limit`, `404 not_found` for a day outside the window
+(today is outside: only completed days can be restored), `403 forbidden` for other roles (a policy, not a security
+boundary: a write member can read old versions record by record).
 
 **Rekey list** `200`, items sorted by (record ID, version), only blobs with epoch < current:
 
@@ -787,7 +845,7 @@ rekey_size_mismatch` when the length differs. The library treats `412` (somebody
 
 ```
 {"bytes":n,"records":n,"versions":n,"old_epoch_blobs":n,"read_only":bool,
- "limits":{"history_versions":…,"max_envelope_bytes":…,"max_value_bytes":…,"vault_bytes":…}}
+ "limits":{"history_versions":…,"history_days":…,"max_envelope_bytes":…,"max_value_bytes":…,"vault_bytes":…}}
 ```
 
 Deleted vaults answer `410 vault_deleted` on every vault and slot endpoint.
@@ -803,7 +861,7 @@ Read-only allow-list:
 
 | Allowed | Refused |
 |---|---|
-| all `GET`; record `DELETE` (tombstone); history purge; vault `DELETE`; `POST …/roster` without `new_slots` that is *protective* (revocation, renewal adoption, escrow switch, epoch drop); rekey `PUT`; `PUT /slots/…`; `POST …/redeem`; recovery endpoints; `DELETE …/recovery` | vault creation; record `PUT`; `POST …/roster` with `new_slots`; `POST …/roster` that is not protective (role change, bare epoch bump, other changes); `POST /admin/scopes` |
+| all `GET` (including `…/states`); record `DELETE` (tombstone); history purge; vault `DELETE`; `POST …/roster` without `new_slots` that is *protective* (revocation, renewal adoption, escrow switch, epoch drop); rekey `PUT`; `PUT /slots/…`; `POST …/redeem`; recovery endpoints; `DELETE …/recovery` | vault creation; record `PUT`; `POST …/roster` with `new_slots`; `POST …/roster` that is not protective (role change, bare epoch bump, other changes); `POST /admin/scopes` |
 
 ### 8.7 Rate limits
 
@@ -981,6 +1039,7 @@ version lower than the entry's `v` is dropped. No clocks or tombstones are invol
 | Cancel invite | never used: roster n+1 without the slot, same epoch. Used (a request with its token was accepted) or redeemed: as Revoke |
 | Expired invites | owner unlock: all unredeemed expired `write`/`read` invites removed in one version (as Cancel invite; as Revoke if one was used); the server never removes them (6.3) |
 | Revoke | roster n+1 without slot, epoch+1, new VMK, commitments for all live epochs → full keyring → rekey loop → when own listing shows no old epoch: roster n+2 dropping old commitments |
+| Restore a day | owner unlock → `GET …/states` → choose a completed day → `GET …/states?day=` (paged) → for each record whose `version` differs from `current`: fetch and open both versions, verify the commitment, skip equal content → plan → `PUT …?keep_day=` the old value as the next version (`If-Match` = the version seen when planning; `412` = changed meanwhile, never forced), `DELETE` records that did not exist then, `.index` records after the items → undo list of (record, version before, version written). The old versions stay in history, so a restore can itself be undone while they exist |
 | Recovery | operator: start → wait → escrow fetch → decrypt with escrow E → roster signed by escrow S adding an owner invite → complete → invite code to user |
 
 **Member labels (informative).** The share dialog names members with notes that the library keeps in the vault as an

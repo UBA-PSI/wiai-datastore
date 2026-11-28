@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WIAI Datastore: verschlüsselter Speicher für Apps der Fakultät</title>
-<meta name="description" content="Wie Apps der Fakultät WIAI Ihre Daten verschlüsselt speichern, was Sie dafür brauchen und was Sie sicher aufbewahren müssen.">
+<meta name="description" content="Wie Apps, die Ihre Daten nur auf Ihrem Gerät verarbeiten, diese Daten verschlüsselt auf dem Server der Fakultät WIAI speichern, was Sie dafür brauchen und was Sie sicher aufbewahren müssen.">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="style.css">
@@ -20,7 +20,7 @@
 </header>
 <main id="inhalt" class="wrap">
   <h1>Ihre App-Daten, verschlüsselt auf dem Server der Fakultät</h1>
-  <p class="lead">Manche Apps der Universität Bamberg speichern ihre Daten im WIAI Datastore. Die App verschlüsselt alles auf Ihrem Gerät, bevor es gesendet wird. Der Server der Fakultät speichert nur verschlüsselte Daten. Im Alltag können nur Sie und die Personen lesen, die Sie einladen.</p>
+  <p class="lead">Manche Apps der Universität Bamberg verarbeiten Ihre Daten nur auf Ihrem Gerät und speichern sie im WIAI Datastore. Die App verschlüsselt alles, bevor es gesendet wird; der Server der Fakultät sieht keine Inhalte. So erreichen Sie Ihre Daten von mehreren Geräten aus und können eine Vertretung oder ein kleines Team einladen. Im Alltag können nur Sie und die Personen lesen, die Sie einladen.</p>
   <p>Für Notfälle verwahrt die Fakultät einen Wiederherstellungsschlüssel, mit dem sie technisch jeden Tresor entschlüsseln kann. Wann und von wem er benutzt wird, steht unter <a href="#datenschutz">Was die Fakultät sehen kann</a>.</p>
   <div class="actions">
     <a class="button" href="#brauchen">Was Sie brauchen</a>
@@ -49,16 +49,20 @@
   <p>Wenden Sie sich mit Zugangskennung und Notfallcode an die Person, die die App betreibt; sie gibt die Anfrage an den Betrieb des Dienstes weiter. Mit dem Notfallcode beginnt eine Wartezeit von 72 Stunden. In dieser Zeit zeigt Ihr Tresor beim Entsperren den Antrag an, und Sie können ihn abbrechen, falls Sie ihn nicht gestellt haben. Danach bekommen Sie einen Einladungscode und wählen eine neue Passphrase.</p>
   <p>Ohne den Notfallcode lassen sich Ihre Daten nicht wiederherstellen.</p>
   <h3>Auf einem neuen Gerät</h3>
-  <p>Öffnen Sie die App und geben Sie Zugangskennung und Passphrase ein. Die Meldung „Dieses Gerät ist neu für Ihren Tresor.“ ist normal.</p>
+  <p>Öffnen Sie die App und geben Sie Zugangskennung und Passphrase ein. Die Meldung „Dieses Gerät ist neu für Ihren Tresor.“ ist normal. Auf jedem Gerät sehen Sie danach dieselben Daten.</p>
 
   <h2 id="teilen">Teilen und gleichzeitiges Bearbeiten</h2>
-  <p>Eigentümerinnen und Eigentümer teilen ihren ganzen Tresor: In der App unter <strong>Tresor</strong> wählen Sie „Darf bearbeiten“ oder „Nur lesen“ und erzeugen einen Einladungscode, der nach 2 Tagen abläuft. <strong>Entziehen</strong> beendet einen Zugang sofort; was die Person schon heruntergeladen hat, behält sie.</p>
+  <p>Eigentümerinnen und Eigentümer teilen ihren ganzen Tresor: In der App unter <strong>Tresor</strong> wählen Sie „Darf bearbeiten“ oder „Nur lesen“ und erzeugen einen Einladungscode, der nach 2 Tagen abläuft. Eingeladene Personen sehen den ganzen Tresor. Eine Vertretung laden Sie zum Beispiel mit „Darf bearbeiten“ ein und entziehen ihr den Zugang, wenn die Vertretung endet. <strong>Entziehen</strong> beendet einen Zugang sofort; was die Person schon heruntergeladen hat, behält sie.</p>
   <p>Haben zwei Geräte oder Personen denselben Eintrag geändert, fragt die App nach, bevor sie etwas überschreibt, und bietet „Andere behalten“ und „Meine behalten“ an. Die Version, die Sie nicht behalten, bleibt im Verlauf und lässt sich wiederherstellen.</p>
+
+  <h2 id="zurueck">Auf einen früheren Tag zurückgehen</h2>
+  <p>Als Eigentümerin oder Eigentümer können Sie den ganzen Tresor auf den Stand am Ende eines früheren Tages zurücksetzen, zum Beispiel wenn eine fehlerhafte neue Version der App Einträge geleert hat. Der Server bewahrt dafür 30 Tage lang den Stand am Ende jedes Tages auf, an dem sich etwas geändert hat. Die App selbst muss dafür nichts können.</p>
+  <p>Öffnen Sie die Seite <a href="https://wiai.uni-bamberg.de/datastore/export/">Exportieren und wiederherstellen</a>, entsperren Sie Ihren Tresor, wählen Sie einen Tag und dann <strong>Prüfen</strong>: Die Seite zeigt, welche Einträge sich ändern würden. Erst nach Ihrer Bestätigung setzt sie den Tresor zurück. Der Stand davor bleibt im Verlauf, Sie können das Zurücksetzen also rückgängig machen. Eingeladene Personen können nicht zurücksetzen.</p>
 
   <h2 id="datenschutz">Was die Fakultät sehen kann</h2>
   <p class="quote">Die Daten sind Ende-zu-Ende-verschlüsselt; die Fakultät verwahrt für Notfälle einen Wiederherstellungsschlüssel.</p>
   <ul>
-    <li>Der Server speichert nur verschlüsselte Daten. Er sieht, welche App Sie nutzen, wie viele Einträge Sie haben, wie groß sie sind, wann sie sich geändert haben und wie viele Personen Zugang haben (als anonyme Einträge). Namen, Texte und Dateien sieht er nicht.</li>
+    <li>Der Server speichert nur verschlüsselte Daten. Er sieht, welche App Sie nutzen, wie viele Einträge Sie haben, wie groß sie sind, wann Daten gespeichert und abgerufen werden und wie viele Personen Zugang haben (als anonyme Einträge). Namen, Texte und Dateien sieht er nicht. Mit Namen kennt er nur die Beschäftigten, die im Dashboard eine App anlegen und verwalten; wer eine App nutzt, erscheint für ihn nur als Tresor ohne Namen.</li>
     <li>Die Fakultät verwahrt einen Wiederherstellungsschlüssel (Treuhandschlüssel), offline beim Betreiber. Wer diesen Schlüssel besitzt, kann technisch jeden Tresor entschlüsseln. Er wird nur im Wiederherstellungsverfahren verwendet (Notfallcode, 72 Stunden Wartezeit), nur vom Betrieb des Dienstes, und jede Nutzung wird protokolliert.</li>
     <li>Wenn Sie eine Passphrase wählen, sendet Ihr Browser die ersten fünf Zeichen einer Prüfsumme der Passphrase an den Server der Fakultät, der in Ihrem Auftrag den Dienst Pwned Passwords (USA) fragt; der Dienst sieht weder die Passphrase noch Ihre IP-Adresse.</li>
     <li>Die App selbst sieht Ihre Daten, solange sie läuft. Nutzen Sie nur Apps, denen Sie vertrauen.</li>
@@ -66,7 +70,16 @@
   <p>Dateien, die Sie aus einer App herunterladen, sind nicht verschlüsselt, auch das Export-ZIP mit allen Daten (in der App unter <strong>Tresor</strong> › <strong>Alles exportieren</strong>). Alle Einzelheiten stehen in den <a href="https://wiai.uni-bamberg.de/datastore/privacy">Datenschutzhinweisen</a>.</p>
 
   <h2 id="app-bauen">Eine App bauen</h2>
-  <p>Beschäftigte der Universität können eigene Apps an den Datastore anschließen, ohne selbst einen Server zu betreiben. Die App bleibt eine einzelne HTML-Datei; Claude Code (oder ein anderer KI-Assistent) erledigt die Programmierung.</p>
+  <p>Beschäftigte der Universität können eigene Apps an den Datastore anschließen, ohne selbst einen Server zu betreiben. Die App bleibt eine einzelne HTML-Datei; Claude Code (oder ein anderer KI-Assistent) erledigt die Programmierung. So bekommen Sie für einen eigenen Ablauf eine App mit genau den Eingaben, Prüfungen und Übersichten, die Sie brauchen, statt einer Excel-Tabelle.</p>
+  <p>Claude baut und testet die App mit erfundenen Testdaten in einer Sandbox, einem Testbereich des Dienstes. Mit Ihren echten Daten kommt Claude nicht in Berührung, solange Sie keine echten Daten oder Exportdateien in das Gespräch kopieren.</p>
+  <h3>Was passt und was nicht</h3>
+  <ul>
+    <li>Passt: Apps, die Daten nur auf dem Gerät der nutzenden Person verarbeiten, etwa weil die Daten personenbezogen oder vertraulich sind. Die beiden häufigsten Fälle: eine Person nutzt ihre Daten auf mehreren Geräten, und eine Person gibt ihrer Vertretung Zugang.</li>
+    <li>Passt auch: ein kleines Team arbeitet mit denselben Daten in einem Tresor. Die App überschreibt nichts unbemerkt; sie fragt nach, wenn zwei Personen denselben Eintrag geändert haben. Damit das selten vorkommt, bitten Sie Claude, die Daten in kleine Einträge aufzuteilen und Änderungen zusammenzuführen, wo das geht.</li>
+    <li>Mehrere Personen können dieselbe App auch mit getrennten Daten nutzen: Jede legt mit dem Beitrittscode einen eigenen Tresor an.</li>
+    <li>Passt nicht: Apps, die Daten vieler Personen an einer Stelle sammeln (Umfragen, Anmeldelisten, Abstimmungen, Abgaben von Studierenden), und alles, was der Server selbst tun müsste (E-Mails versenden, zeitgesteuerte Aufgaben, öffentliche Seiten, Suche über mehrere Tresore).</li>
+  </ul>
+  <h3>So fangen Sie an</h3>
   <ol>
     <li>Öffnen Sie das <a href="https://wiai.uni-bamberg.de/datastore/">Dashboard</a>, melden Sie sich mit Ihrer Uni-Kennung an und legen Sie eine neue App an.</li>
     <li>Kopieren Sie den „Text für Claude“ aus dem Dashboard in Ihr Gespräch mit Claude Code.</li>
@@ -79,7 +92,7 @@
   <ul class="links">
     <li><a href="https://wiai.uni-bamberg.de/datastore/">Dashboard</a> für Beschäftigte: Apps anlegen und verwalten</li>
     <li><a href="https://wiai.uni-bamberg.de/datastore/docs/users.de">Ausführliche Anleitung für Nutzende</a>, mit Wiederherstellung und Datenübernahme</li>
-    <li><a href="https://wiai.uni-bamberg.de/datastore/export/">Export-Werkzeug</a>: alle Daten eines Tresors entschlüsselt als ZIP-Datei</li>
+    <li><a href="https://wiai.uni-bamberg.de/datastore/export/">Exportieren und wiederherstellen</a>: alle Daten eines Tresors entschlüsselt als ZIP-Datei; für Eigentümerinnen und Eigentümer auch das Zurücksetzen auf einen früheren Tag</li>
     <li><a href="https://wiai.uni-bamberg.de/datastore/privacy">Datenschutzhinweise</a></li>
     <li><a href="https://wiai.uni-bamberg.de/datastore/llms.txt">Dokumentation für Claude</a> (englisch)</li>
     <li><a href="https://github.com/UBA-PSI/wiai-datastore">Quellcode auf GitHub</a> (MIT-Lizenz)</li>

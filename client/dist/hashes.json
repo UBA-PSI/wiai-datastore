@@ -10,5 +10,17 @@
     ],
     "retired_escrow": [],
     "frozen": true
+  },
+  "1.1.0": {
+    "file": "wds-1.1.0.js",
+    "sri": "sha384-D+Hfd+DH1+YE3yr/8EK9RdGsf0CchsvnusIYKYpXwUv3xMu05OWvDHDAY5IYy2oo",
+    "sha256": "257437c6399bf6e548fd96f7c507d331dec2845d51514a33408473e59aa159f9",
+    "bytes": 396334,
+    "escrow_pins": [
+      "jPpQPgYBsi1_jbhpXomvO_qDGg6B_oqL8t8qCEU7AAg",
+      "tVvmpc-8Du0iPnpniKhKa3vmXgL4uJ0atqDP6dOY1ic"
+    ],
+    "retired_escrow": [],
+    "frozen": true
   }
 }

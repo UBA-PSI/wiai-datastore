@@ -35,10 +35,11 @@ def run_maintenance(svc) -> dict:
         for v in conn.execute("SELECT v.vault_id, s.* FROM vaults v JOIN scopes s ON s.scope_id=v.scope_id"
                               " WHERE v.deleted IS NULL").fetchall():
             keep = svc.scope_limits(v)["history_versions"]
+            days = svc.history_days(v["scope_id"])
             with transaction(conn):
                 for r in conn.execute("SELECT record_id, COUNT(*) AS n FROM record_versions WHERE vault_id=?"
                                       " GROUP BY record_id HAVING n>?", (v["vault_id"], keep)).fetchall():
-                    freed = prune_record(conn, v["vault_id"], r["record_id"], keep, now)
+                    freed = prune_record(conn, v["vault_id"], r["record_id"], keep, now, days)
                     if freed:
                         conn.execute("UPDATE vaults SET bytes=bytes-? WHERE vault_id=?", (freed, v["vault_id"]))
                         stats["freed_bytes"] += freed

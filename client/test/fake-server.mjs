@@ -14,6 +14,16 @@ const fail = (status, code, extra, headers) => { throw new HttpError(status, cod
 const sha256b64 = (bytes) => I.b64u(createHash('sha256').update(bytes).digest());
 const last = (a) => a[a.length - 1];
 
+// Berlin calendar days for the daily states (PROTOCOL 5.3), without the server's code: the date comes from Intl, the start of a day is searched.
+const BERLIN = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const berlinDay = (ts) => BERLIN.format(new Date(ts * 1000));
+export const addDays = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+export function berlinDayStart(day) {
+  let t = Date.parse(day + 'T00:00:00Z') / 1000 - 3 * 3600;   // before local midnight, whatever the offset
+  while (berlinDay(t) !== day) t += 60;
+  return t;
+}
+
 export class FakeServer {
   constructor(opts = {}) {
     this.service = opts.service || 'https://wiai.test/datastore/';
@@ -28,6 +38,8 @@ export class FakeServer {
     this.delayMs = 0; // artificial latency of every request (concurrency tests)
     this.gate = null; // { path, until }: a request whose path starts with `path` waits for the promise `until` (a test releases it)
     this.inflight = 0; this.maxInflight = 0; // requests being served right now, and the maximum seen since resetInflight()
+    this.readOnly = false; // the disk is almost full: the scope document says so (the fake itself refuses nothing)
+    this.historyDays = opts.historyDays === undefined ? 30 : opts.historyDays; // days of end-of-day states kept (0: none, like the sandbox)
     this.failPreconditions = null; // predicate(rid): answer every record PUT of that record with 412 (conflict-cap tests)
     this.fetch = this.fetch.bind(this);
   }
@@ -51,7 +63,7 @@ export class FakeServer {
   }
   scopeLimits(scope) {
     const l = scope.limits;
-    return { history_versions: l.history_versions, max_envelope_bytes: I.padme(4 + 2048 + l.max_value_bytes) + 38, max_value_bytes: l.max_value_bytes, vault_bytes: l.vault_bytes };
+    return { history_versions: l.history_versions, history_days: this.historyDays, max_envelope_bytes: I.padme(4 + 2048 + l.max_value_bytes) + 38, max_value_bytes: l.max_value_bytes, vault_bytes: l.vault_bytes };
   }
 
   async fetch(url, init = {}) {
@@ -152,7 +164,7 @@ export class FakeServer {
     if (!s) fail(404, 'not_found');
     const esc = (e, status) => ({ id: e.id, e_pub: e.e_pub, s_pub: e.s_pub, status });
     return { json: {
-      scope: s.id, name: s.name, status: s.status, read_only: false,
+      scope: s.id, name: s.name, status: s.status, read_only: this.readOnly,
       limits: this.scopeLimits(s), kdf: { alg: 'argon2id', m: 65536, p: 1, t: 3, v: 19 },
       escrow: [esc(this.escrow.current, 'current'), esc(this.escrow.spare, 'spare')],
       library: { latest: '1.0.0', deprecated: [] }, privacy_url: this.service + 'privacy/',
@@ -266,6 +278,7 @@ export class FakeServer {
     }
     if (rest === '/records' && method === 'GET') { this.needRole(auth, 'any'); return this.listRecords(vault, q); }
     if (rest === '/usage' && method === 'GET') { this.needRole(auth, 'any'); return this.usage(vault); }
+    if (rest === '/states' && method === 'GET') { this.needRole(auth, 'owner'); return this.states(vault, q); }
     if (rest === '/rekey' && method === 'GET') { this.needRole(auth, 'owner'); return this.listRekey(vault, q); }
     if ((m = /^\/records\/([A-Za-z0-9_-]{43})$/.exec(rest))) {
       if (method === 'GET') { this.needRole(auth, 'any'); return this.getVersionResponse(vault, m[1], null); }
@@ -417,13 +430,41 @@ export class FakeServer {
     }
     const used = this.vaultBytes(vault) + body.length;
     if (used > scope.limits.vault_bytes) fail(507, 'quota_exceeded', { limit: 'vault_bytes' });
-    if (!rec) { rec = { versions: [] }; vault.records.set(rid, rec); }
+    if (!rec) { rec = { versions: [], created: this.now() }; vault.records.set(rid, rec); }
     rec.versions.push({ version: next, bytes: new Uint8Array(body), commit, created: this.now(), deleted: false, epoch });
     this.prune(rec, scope.limits.history_versions);
     return { status: next === 1 ? 201 : 200, json: { version: next, epoch, size: body.length }, headers: { etag: '"' + next + '"' } };
   }
+  // The server's rule (PROTOCOL 5.3) without the ten-minute floor: the newest `keep` versions, and the day states.
   prune(rec, keep) {
-    while (rec.versions.length > keep) rec.versions.shift();
+    const days = this.historyDays, hz = days ? berlinDayStart(addDays(berlinDay(this.now()), -(days - 1))) : null;
+    const vs = rec.versions, n = vs.length;
+    rec.versions = vs.filter((v, i) => n - 1 - i < keep || (hz !== null && vs[i + 1].created >= hz && berlinDay(v.created) < berlinDay(vs[i + 1].created)));
+  }
+  states(vault, q) {
+    const days = this.historyDays, today = berlinDay(this.now());
+    const first = addDays(today, -days), lastDay = addDays(today, -1);
+    const day = q.get('day');
+    if (day === null) {
+      const out = [];
+      for (let d = lastDay; days && d >= first; d = addDays(d, -1)) {
+        const from = berlinDayStart(d), to = berlinDayStart(addDays(d, 1));
+        let changes = 0;
+        for (const r of vault.records.values()) for (const v of r.versions) if (v.created >= from && v.created < to) changes++;
+        if (changes) out.push({ day: d, end: to, changes });
+      }
+      return { json: { history_days: days, timezone: 'Europe/Berlin', today, days: out } };
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) fail(400, 'bad_request');
+    if (!days || day < first || day > lastDay) fail(404, 'not_found');
+    const end = berlinDayStart(addDays(day, 1)), after = q.get('after'), limit = Math.min(Number(q.get('limit') || 1000), 1000);
+    const ids = Array.from(vault.records.keys()).sort().filter((id) => !after || id > after);
+    const page = ids.slice(0, limit);
+    return { json: { day, end, next: ids.length > limit ? page[page.length - 1] : null, records: page.map((id) => {
+      const rec = vault.records.get(id), vs = rec.versions, cur = last(vs), at = vs.filter((v) => v.created < end).pop() || null;
+      return { id, current: cur.version, current_deleted: cur.deleted, version: at ? at.version : null, deleted: at ? at.deleted : false,
+        size: at && !at.deleted ? at.bytes.length : 0, epoch: at && !at.deleted ? at.epoch : null, oldest: vs[0].version, oldest_created: vs[0].created, created: rec.created === undefined ? null : rec.created };
+    }) } };
   }
   vaultBytes(vault) {
     let n = 0;

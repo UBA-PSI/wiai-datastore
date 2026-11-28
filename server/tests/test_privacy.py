@@ -148,6 +148,12 @@ class Privacy(DashCase):
         text = re.sub(r"<[^>]+>", "", self.browser().get("/privacy").text)
         self.assertIn("nach 1 Stunden ohne Aktivität oder spätestens nach 10 Stunden", text)
 
+    def test_the_daily_states_of_the_vault_are_named_in_both_languages(self):
+        de = re.sub(r"<[^>]+>", "", self.browser().get("/privacy").text)
+        self.assertIn("Frühere Stände des Tresors: für jeden der letzten 30 Tage der Stand am Ende des Tages, auch von gelöschten Einträgen. Wird der Speicherplatz knapp, entfallen die ältesten zuerst.", de)
+        en = re.sub(r"<[^>]+>", "", self.browser().get("/privacy?lang=en").text)
+        self.assertIn("Earlier states of the vault: for each of the last 30 days, the state at the end of that day, also of deleted entries. If storage runs short, the oldest are dropped first.", en)
+
     def test_privacy_url_config_is_unchanged(self):
         scope = self.env.create_scope()
         self.assertEqual(self.c.get(f"{API}/scopes/{scope['scope']}").json()["privacy_url"], "https://wiai.uni-bamberg.de/datastore/privacy")

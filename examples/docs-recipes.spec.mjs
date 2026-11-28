@@ -201,7 +201,7 @@ test('hash and version of the documents are the ones of client/dist/hashes.json 
   // the server under test serves a bundle with its own escrow pins; the document must name exactly that bundle
   expect(md).toContain('integrity="' + stack.sri + '"');
   const dist = JSON.parse(readFileSync(join(ROOT, 'client', 'dist', 'hashes.json'), 'utf8'));
-  const newest = Object.keys(dist).sort().pop();
+  const newest = Object.keys(dist).filter((v) => dist[v].frozen).sort().pop();   // the documents and examples carry the newest released version
   expect(readFileSync(join(HERE, 'zeit-notizen', 'index.html'), 'utf8')).toContain('integrity="' + dist[newest].sri + '"');
   // the file at examples/ names the production URL and the published hash of this repository
   expect(readFileSync(join(HERE, 'zeit-notizen', 'index.html'), 'utf8')).toContain('https://wiai.uni-bamberg.de/datastore/client/wds-' + newest + '.js');
@@ -682,6 +682,8 @@ function verify(file, ...args) {
 }
 const publishedSri = () => { const h = JSON.parse(readFileSync(join(ROOT, 'client', 'dist', 'hashes.json'), 'utf8')); return h[Object.keys(h).sort().pop()].sri; };
 // what a developer would have in the file: the production address and the published hash (the server of the test serves a bundle with its own escrow pins)
+// The hash that examples/zeit-notizen/index.html carries: the newest released (frozen) version, which can be older than the newest build.
+const releasedSri = () => { const h = JSON.parse(readFileSync(join(ROOT, 'client', 'dist', 'hashes.json'), 'utf8')); return h[Object.keys(h).filter((v) => h[v].frozen).sort().pop()].sri; };
 const productionPage = (stack, html) => html.replaceAll(stack.docs.origin + '/datastore', 'https://wiai.uni-bamberg.de/datastore').replaceAll(stack.sri, publishedSri());
 
 test('the example app of section 12 live: the other version of the open note arrives through onChange; text typed since is not overwritten silently', async ({ browser, stack, md }) => {
@@ -794,7 +796,7 @@ test('wds-verify runs the migration of examples/zeit-notizen with its seed: the 
   const dir = join(stack.pages, 'verify-zeit');
   cpSync(join(HERE, 'zeit-notizen'), dir, { recursive: true });
   // a copy of the example with the hash of the bundle that this server serves (its escrow pins are its own)
-  writeFileSync(join(dir, 'index.html'), readFileSync(join(dir, 'index.html'), 'utf8').replaceAll(publishedSri(), stack.sri));
+  writeFileSync(join(dir, 'index.html'), readFileSync(join(dir, 'index.html'), 'utf8').replaceAll(releasedSri(), stack.sri));
   const env = { ...process.env, WDS_VERIFY_SERVICE: stack.sandbox.service, WDS_VERIFY_LIBRARY: stack.bundleFile, WDS_VERIFY_OFFLINE: '1' };
   const hashes = join(stack.bundleDir, 'hashes.json');
   const r = spawnSync('node', [join(ROOT, 'tools', 'wds-verify.mjs'), join(dir, 'index.html'), '--target', 'sandbox', '--hashes', hashes], { encoding: 'utf8', env, timeout: 280000 });

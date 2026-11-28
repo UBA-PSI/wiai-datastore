@@ -2,7 +2,7 @@
 
 You build or port a single-file web app (one HTML file that runs from file://, a local web server or Electron) whose data is stored end to end encrypted on the faculty server. This page is everything you need to write the app; read it in one go. The rules are in [llms.txt]({{base}}/llms.txt). Library version **{{version}}**; source, PROTOCOL.md and the verifier wds-verify: {{repo_url}}.
 
-The finished app is one HTML file with no build step and no server of your own; its data belongs to the vault, not to the address it is opened from.
+The finished app is one HTML file with no build step and no server of your own; its data belongs to the vault, not to the address it is opened from. The service suits apps that process their data only in the browser of the person using them; what does not fit (data of many people in one place, work the server would do by itself) is in llms.txt, "What fits".
 
 *Reading this from the repository (docs/site/)?* Words in double braces (tag, policy, base URL, hash) are filled in by the server when it serves the page; `node tools/wds-verify.mjs --script-tag` prints tag and policy.
 
@@ -101,7 +101,7 @@ Use it for everything a person edits, never `store.set` per keystroke. It reads 
 
 ## 6. Modelling
 
-- **One record per entity** (a note, a project, an exam): `notes/3f9a1c2e`, never one record for the whole app state (it conflicts constantly and grows the history). The server keeps the last versions of every record (`showHistory`); a value is limited in size, and a `QuotaError` names the limit.
+- **One record per entity** (a note, a project, an exam): `notes/3f9a1c2e`, never one record for the whole app state (it conflicts constantly and grows the history). The server keeps the last versions of every record (`showHistory`) and, for 30 days, the version current at the end of each day, which the owner can restore for the whole vault on {{base}}/export/ without any code in the app; a value is limited in size, and a `QuotaError` names the limit.
 - **A list is a collection**: `notes/<id>` records plus an index with a little **meta** per item (a title, a date, a file name: at most 512 bytes of JSON, better under 200) so that a list renders without loading the items. Devices add and remove items at the same time without losing each other's.
 
 ```js

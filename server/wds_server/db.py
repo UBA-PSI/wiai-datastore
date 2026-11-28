@@ -180,6 +180,19 @@ MIGRATIONS[5] = [
     "ALTER TABLE recoveries DROP COLUMN method",
 ]
 
+MIGRATIONS[6] = [
+    # Daily vault states (PROTOCOL 5.3): the list of days counts the versions written in a time range.
+    "CREATE INDEX record_versions_created ON record_versions(vault_id, created)",
+]
+
+MIGRATIONS[7] = [
+    # When a record was first written: a state of an earlier day can say "did not exist yet" even after the early versions were
+    # pruned. Records of before this column keep NULL unless version 1 is still stored.
+    "ALTER TABLE records ADD COLUMN created INTEGER",
+    "UPDATE records SET created=(SELECT v.created FROM record_versions v WHERE v.vault_id=records.vault_id"
+    " AND v.record_id=records.record_id AND v.version=1)",
+]
+
 SCHEMA_VERSION = max(MIGRATIONS)
 
 

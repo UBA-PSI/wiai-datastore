@@ -2180,7 +2180,7 @@
     var allHandles = new Set(), handlesByName = new Map();           // autosave handles that are alive
     var collections = new Set(), colByPrefix = new Map();
     var conflictHandler = null, changeHandler = null, labels = {}, seenRemote = {};
-    var rekeyRunning = false, watchInstalled = false, lastCheck = 0, checking = false, unloadInstalled = false;
+    var rekeyRunning = false, rekeyPromise = null, watchInstalled = false, lastCheck = 0, checking = false, unloadInstalled = false;
     var reloading = false, offlineShown = false, reauthing = false, integrityShown = false;
     // The version of each record that this page last read or wrote (a read of a record with unsaved edits does not count): the base of the next save.
     var seen = new Map();
@@ -2955,6 +2955,9 @@
         });
       },
       migrateLocal: migrateLocal,
+      // Not for apps (not in the documents for developers, may change between minor versions): the object that the export and restore page
+      // of the service uses. It is bound to this store; every call unlocks first.
+      vaultTool: vaultTool,
       // Statuses: idle, dirty, saving, saved, error. One live handle per name.
       autosave: function (name, getState, o) { checkAppName(name); return makeAutosave(name, getState, o, null); },
       // A list of items "<prefix><id>" with an index record that several devices can extend without losing each other's items.
@@ -2990,6 +2993,92 @@
         downloadBlob(arc.blob, client.scope + '-export.zip');
         return { count: recs.length, bytes: arc.blob.size };
       });
+    }
+
+    // ---- tool API of the export and restore page (PLAN 8.1) ----
+    var UNDO_SUFFIX = 'restore-undo';
+    function loadUndo() {
+      try {
+        var u = JSON.parse(storageGet(UNDO_SUFFIX) || 'null');
+        return u && typeof u === 'object' && typeof u.day === 'string' && Array.isArray(u.entries) && u.entries.length ? u : null;
+      } catch (e) { return null; }
+    }
+    // The log is kept while a restore or an undo is going on, entry by entry: a closed tab or a crash loses nothing. Record IDs and version
+    // numbers only, nothing secret.
+    function saveUndo(undo) {
+      if (!undo.entries.length) { try { client.storage.removeItem('wds:' + client.scope + ':' + client.status().accessId + ':' + UNDO_SUFFIX); } catch (e) { /* storage unavailable */ } return false; }
+      storageSet(UNDO_SUFFIX, JSON.stringify(undo));
+      return true;
+    }
+    // A write of a restore joins the log. When the record was already written by an earlier run of the same restore (a re-run after
+    // conflicts, a run that was cut off), the entry takes the older "before", so that the undo goes back to the start of the restore.
+    function addUndoEntry(log, e) {
+      for (var i = 0; i < log.entries.length; i++) {
+        var old = log.entries[i];
+        if (old[0] === e[0] && old[3] === e[1]) { log.entries[i] = [e[0], old[1], old[2], e[3]]; return; }
+      }
+      log.entries = log.entries.filter(function (x) { return x[0] !== e[0]; });
+      log.entries.push(e);
+    }
+    // Errors reach the page, which words them itself; only the ones that end or endanger the session get the library's own notice.
+    async function tool(fn, ownerOnly) {
+      await ensureUnlocked();
+      if (ownerOnly && client.status().role !== 'owner') throw new Err.AuthError('only the owner of the vault can do this', { code: 'forbidden' });
+      try { return await fn(); } catch (e) {
+        if ((e instanceof Err.AuthError && e.code !== 'forbidden') || e instanceof Err.IntegrityError || e instanceof Err.VersionError) reportError(e);
+        throw e;
+      }
+    }
+    function vaultTool() {
+      return {
+        exportAll: function (onProgress) { return exportAll(onProgress); },
+        role: function () { var st = client.status(); return st.unlocked ? st.role : null; },
+        // [{ day: 'YYYY-MM-DD', end, changes }] newest first
+        days: function () { return tool(function () { return client.dayStates(); }, true); },
+        // Reads what a restore to the end of the day would change; waits for a re-encryption that is running. Throws UsageError rekey_pending,
+        // WDSError read_only / scope_suspended, QuotaError restore_too_large.
+        plan: function (day, onProgress) {
+          return tool(async function () {
+            if (rekeyPromise) await rekeyPromise;
+            return client.planDayRestore(day, { onProgress: onProgress });
+          }, true);
+        },
+        // -> { written, deleted, conflicts, failed, undo, undoSaved }
+        // A run of the same day continues the log of the earlier one; a run of another day starts a new log.
+        run: function (plan, onProgress) {
+          return tool(async function () {
+            var prev = loadUndo();
+            var log = prev && prev.day === plan.day ? prev : { day: plan.day, at: client.now(), entries: [] };
+            var r = await client.runDayRestore(plan, { onProgress: onProgress, onEntry: function (e) { addUndoEntry(log, e); saveUndo(log); } });
+            r.undo = log;
+            r.undoSaved = loadUndo() !== null;
+            return r;
+          }, true);
+        },
+        undoInfo: function () { var u = loadUndo(); return u ? { day: u.day, at: u.at, count: u.entries.length } : null; },
+        undo: function (onProgress) {
+          return tool(async function () {
+            var u = loadUndo();
+            if (!u) throw new Err.UsageError('there is no restore to undo', { code: 'nothing_to_undo' });
+            // What was undone (or can never be undone) leaves the log at once; what failed for want of room or a network stays for a next try.
+            var r = await client.undoDayRestore({ day: u.day, at: u.at, entries: u.entries.slice() }, { onProgress: onProgress, onSettled: function (e, outcome) {
+              if (outcome === 'failed') return;
+              u.entries = u.entries.filter(function (x) { return x !== e; });
+              saveUndo(u);
+            } });
+            r.remaining = u.entries.length;
+            return r;
+          }, true);
+        },
+        // Runs the re-encryption after a revocation to its end (it usually starts by itself after unlocking).
+        finishRekey: function (onProgress) {
+          return tool(async function () {
+            if (rekeyPromise) await rekeyPromise;
+            if (client.status().rekeyPending) await client.resumeRekey({ onProgress: onProgress ? function (p) { onProgress(p.rekeyed, p.remaining); } : undefined });
+            return { done: !client.status().rekeyPending };
+          }, true);
+        },
+      };
     }
 
     // ---- labels for members (stored encrypted inside the vault; owner only) ----
@@ -3081,15 +3170,16 @@
       installWatcher();
     }
     function runRekey() {
-      if (rekeyRunning) return;
+      if (rekeyRunning) return rekeyPromise;
       rekeyRunning = true;
       notify(t('note.rekey', { done: 0, left: '…' }), 'rekey');
-      client.resumeRekey({ onProgress: function (p) { notify(t('note.rekey', { done: p.rekeyed, left: p.remaining }), 'rekey'); } }).then(function (r) {
+      rekeyPromise = client.resumeRekey({ onProgress: function (p) { notify(t('note.rekey', { done: p.rekeyed, left: p.remaining }), 'rekey'); } }).then(function (r) {
         if (r.done) notify(t('note.rekey.done'), 'rekey');
       }, function (e) {
         if (e instanceof Err.AuthError || e instanceof Err.IntegrityError) reportError(e);
         else notify(t('note.rekey.failed'), 'rekey');
-      }).then(function () { rekeyRunning = false; });
+      }).then(function () { rekeyRunning = false; rekeyPromise = null; });
+      return rekeyPromise;
     }
 
     // ---- what changed elsewhere (on focus): store.onChange with remote: true ----

@@ -26,6 +26,9 @@ def claude_text(*, sid: str, base: str, repo_url: str, sandbox_id: str | None) -
         f"This app keeps all user data in the WIAI Datastore (University of Bamberg), app ID (scope) {sid}.",
         "",
         f"- Before building or changing storage, the data model, the library script tag or the Content-Security-Policy, read {base}/llms.txt and follow its rules.",
+        "- This app processes its data only in the browser of the person using it. Build and test with invented data (the sandbox, wds-verify); "
+        "never ask for real data or export files in the chat. The section \"What fits\" of llms.txt says which features fit and gives the recipes "
+        "for several devices, a stand-in and several people on the same data.",
         "- Privacy texts of this app (README, start page, dialogs) say, word for word and in the language of the text; a longer text may follow:",
         f'  en: "{PRIVACY_EN}"',
         f'  de: "{PRIVACY_DE}"',

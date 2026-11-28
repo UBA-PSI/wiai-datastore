@@ -9,7 +9,7 @@ import { test as base, expect } from '@playwright/test';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { startStack, ROOT } from './integration-env.mjs';
+import { startStack, ROOT, backdate } from './integration-env.mjs';
 
 const PASS = 'purple-elephant-marching-slowly';
 const NOTE_CANARY = 'DOCSCANARY-4e1b7a90-note-text';
@@ -287,12 +287,11 @@ async function makeVault(browser, stack) {
   return made;
 }
 
-// The export page unlocks, then opens the library's vault dialog: its "Export everything" button downloads the ZIP.
-async function exportViaVaultDialog(page, button = 'Export everything (ZIP, unencrypted)') {
-  const dlg = dialogOf(page);
-  await expect(dlg).toHaveAttribute('data-wds-view', 'share');
+// The export page unlocks, then offers the ZIP download itself (the vault tool of library 1.1.0).
+async function exportViaPage(page) {
+  await expect(page.locator('#tools')).toBeVisible();
   const dl = page.waitForEvent('download');
-  await dlg.getByRole('button', { name: button }).click();
+  await page.locator('#exportGo').click();
   const zip = readZip(readFileSync(await (await dl).path()));
   expect(Object.keys(zip).sort()).toEqual(['README.txt', 'files/data.bin', 'notes/' + NOTE_CANARY + '.json', 'wds-export.json']);
   expect([...zip['files/data.bin']]).toEqual([1, 2, 3, 250, 251, 252]);
@@ -305,20 +304,22 @@ test('export page, served by the server: typed app ID and access ID, passphrase 
   const ctx = await newContext(browser);
   const page = await newPage(ctx);
   await page.goto(stack.docs.origin + '/datastore/export/');
-  await expect(page.getByRole('heading', { name: 'Export a vault' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Export and restore a vault' })).toBeVisible();
   // the page names the library of this server with its hash
   const tag = await page.locator('script[src*="/client/wds-"]').first().evaluate((s) => ({ src: s.src, integrity: s.integrity, crossOrigin: s.crossOrigin }));
   expect(tag).toEqual({ src: stack.docs.origin + '/datastore/client/wds-' + stack.version + '.js', integrity: stack.sri, crossOrigin: 'anonymous' });
+  // the intro carries the official privacy sentence (with the escrow exception)
+  await expect(page.locator('[data-t=intro]')).toContainText('Data is end-to-end encrypted; the faculty holds a recovery key for emergencies.');
 
-  await page.getByRole('button', { name: 'Unlock and export' }).click();
+  await page.locator('#go').click();
   await expect(page.locator('#msg')).toContainText('enter the app ID');
   await page.locator('#scope').fill('not a scope');
-  await page.getByRole('button', { name: 'Unlock and export' }).click();
+  await page.locator('#go').click();
   await expect(page.locator('#msg')).toContainText('looks wrong');
 
   await page.locator('#scope').fill(stack.scope);
   await page.locator('#access').fill(vault.accessId.toLowerCase());
-  await page.getByRole('button', { name: 'Unlock and export' }).click();
+  await page.locator('#go').click();
   const dlg = dialogOf(page);
   await expect(dlg.getByLabel('Access ID')).toHaveValue(vault.accessId.replace(/(.{4})(?=.)/g, '$1-')); // prefilled by the page
   await dlg.getByLabel('Passphrase', { exact: true }).fill('wrong passphrase that is long enough');
@@ -326,8 +327,10 @@ test('export page, served by the server: typed app ID and access ID, passphrase 
   await expect(dlg.getByRole('alert').filter({ hasText: 'does not match this access ID' })).toBeVisible();
   await dlg.getByLabel('Passphrase', { exact: true }).fill(PASS);
   await dlg.getByRole('button', { name: 'Unlock' }).click();
-  await expect(page.locator('#msg')).toContainText('Export everything');
-  await exportViaVaultDialog(page);
+  await expect(page.locator('#msg')).toContainText('Unlocked');
+  await exportViaPage(page);
+  // a vault that was written today has no completed day yet
+  await expect(page.locator('#noDays')).toBeVisible();
   expect(await page.evaluate(() => window.__violations)).toEqual([]);
   expect(page.problems).toEqual([]);
   await ctx.close();
@@ -338,17 +341,19 @@ test('export page, in German', async ({ browser, stack }) => {
   const ctx = await newContext(browser, { locale: 'de-DE' });
   const page = await newPage(ctx);
   await page.goto(stack.docs.origin + '/datastore/export/');
-  await expect(page.getByRole('heading', { name: 'Tresor exportieren' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tresor exportieren und wiederherstellen' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await expect(page.locator('[data-t=intro]')).toContainText('Die Daten sind Ende-zu-Ende-verschlüsselt; die Fakultät verwahrt für Notfälle einen Wiederherstellungsschlüssel.');
   await expect(page.locator('#keyfile')).toHaveCount(0);
   await page.locator('#scope').fill(stack.scope);
   await page.locator('#access').fill(vault.accessId);
-  await page.getByRole('button', { name: 'Entsperren und exportieren' }).click();
+  await page.locator('#go').click();
   const dlg = dialogOf(page);
   await dlg.getByLabel('Passphrase', { exact: true }).fill(PASS);
   await dlg.getByRole('button', { name: 'Entsperren' }).click();
-  await expect(page.locator('#msg')).toContainText('Alles exportieren');
-  await exportViaVaultDialog(page, 'Alles exportieren (ZIP, unverschlüsselt)');
+  await expect(page.locator('#msg')).toContainText('Entsperrt');
+  await expect(page.locator('#exportGo')).toHaveText('Alles als ZIP herunterladen');
+  await exportViaPage(page);
   await ctx.close();
 });
 
@@ -365,12 +370,134 @@ test('the export page saved to disk and opened from file:// still works (absolut
   await page.goto(url);
   await page.locator('#scope').fill(stack.scope);
   await page.locator('#access').fill(vault.accessId);
-  await page.getByRole('button', { name: 'Unlock and export' }).click();
+  await page.locator('#go').click();
   const dlg = dialogOf(page);
   await dlg.getByLabel('Passphrase', { exact: true }).fill(PASS);
   await dlg.getByRole('button', { name: 'Unlock' }).click();
-  await exportViaVaultDialog(page);
+  await exportViaPage(page);
   expect(await page.evaluate(() => window.__violations)).toEqual([]);
+  expect(page.problems).toEqual([]);
+  await ctx.close();
+});
+
+// ---- restore: the whole vault back to the end of an earlier day, against the real server ----
+
+// Version history across days without waiting for them: the versions of the vault written so far are backdated in the run's temporary database.
+test('export page restores a day against the real server, other devices see an ordinary change, and the restore can be undone', async ({ browser, stack }) => {
+  const core = await newContext(browser);
+  const cp = await core.newPage();
+  await cp.goto('file://' + writeTemp(stack, 'core2.html', '<!doctype html><meta charset="utf-8"><script src="file://' + stack.bundleFile + '"></script><p>core</p>'));
+  const made = await cp.evaluate(async ({ scope, service, joinCode, passphrase, canary }) => {
+    const c = window.c = new WDSCore.Client({ scope, service });
+    const v = await c.createVault({ passphrase, joinCode });
+    await c.put('notes/' + canary, { text: 'old text', n: 1 });
+    await c.put('files/data.bin', new Uint8Array([1, 2, 3, 250, 251, 252]), { mime: 'application/octet-stream' });
+    await c.put('keep', { same: true });
+    await c.put('flaky', 'one');
+    return { accessId: v.accessId, vaultId: c.status().vaultId };
+  }, { scope: stack.scope, service: stack.docs.service, joinCode: stack.joinCode, passphrase: PASS, canary: NOTE_CANARY });
+  backdate(stack.db, made.vaultId, 3 * 86400);   // those versions now date from three days ago
+  await cp.evaluate(async (canary) => {   // "a buggy new version of the app autosaved":
+    const c = window.c;
+    await c.get('notes/' + canary); await c.put('notes/' + canary, { text: '', n: 0 });
+    await c.get('files/data.bin'); await c.delete('files/data.bin');
+    await c.put('notes/new-today', { text: 'created after' });
+    await c.get('flaky'); await c.put('flaky', 'two');
+  }, NOTE_CANARY);
+
+  const ctx = await newContext(browser);
+  const page = await newPage(ctx);
+  await page.goto(stack.docs.origin + '/datastore/export/');
+  await page.locator('#scope').fill(stack.scope);
+  await page.locator('#access').fill(made.accessId);
+  await page.locator('#go').click();
+  const dlg = dialogOf(page);
+  await dlg.getByLabel('Passphrase', { exact: true }).fill(PASS);
+  await dlg.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.locator('#day option')).toHaveCount(1);   // the only completed day with a change: three days ago
+  await page.getByRole('button', { name: 'Check', exact: true }).click();
+  await expect(page.locator('#summary')).toContainText('3 entries will be put back');
+  await expect(page.locator('#summary')).toContainText('1 entries did not exist then');
+  await page.getByLabel('I have closed the app on all devices.').check();
+  await page.locator('#restoreGo').click();
+  await expect(page.locator('#rmsg')).toContainText('Done. 3 entries put back, 1 removed.');
+
+  // the other device (the page of the app) sees ordinary changes and does not meet a rollback error
+  const changed = await cp.evaluate(async () => (await window.c.checkRemote()).map((r) => r.name));
+  expect(changed.length).toBe(4);   // the record that this client deleted has no name in its cache any more
+  expect(changed.filter(Boolean).sort()).toEqual(['flaky', 'notes/' + NOTE_CANARY, 'notes/new-today']);
+  // values are back; a deleted record is back; what was created later is gone
+  const state = () => cp.evaluate(async (canary) => {
+    const c = window.c, out = {};
+    out.note = await c.get('notes/' + canary); out.fresh = await c.get('notes/new-today'); out.flaky = await c.get('flaky'); out.keep = await c.get('keep');
+    const bin = await c.getRecord('files/data.bin'); out.bin = bin ? Array.from(bin.value) : null; out.mime = bin ? bin.mime : null;
+    return out;
+  }, NOTE_CANARY);
+  expect(await state()).toEqual({ note: { text: 'old text', n: 1 }, fresh: undefined, flaky: 'one', keep: { same: true }, bin: [1, 2, 3, 250, 251, 252], mime: 'application/octet-stream' });
+  const hist = await cp.evaluate(async (canary) => (await window.c.history('notes/' + canary)).versions.map((v) => v.version), NOTE_CANARY);
+  expect(hist).toEqual([3, 2, 1]);   // the restore is a new version on top; the state before is still there
+
+  await expect(page.locator('#undo')).toContainText('Undo the restore of');
+  await page.locator('#undo').click();
+  await expect(page.locator('#rmsg')).toContainText('Done. 3 entries put back, 1 removed, 0 left alone');
+  expect(await state()).toEqual({ note: { text: '', n: 0 }, fresh: { text: 'created after' }, flaky: 'two', keep: { same: true }, bin: null, mime: null });
+  expect(await page.evaluate(() => window.__violations)).toEqual([]);
+  expect(page.problems).toEqual([]);
+  // only the owner may ask: the endpoint refuses a write member
+  const invite = await cp.evaluate(async () => (await window.c.createInvite({ role: 'write' })).code.display);
+  const mc = await newContext(browser);
+  const mp = await mc.newPage();
+  await mp.goto('file://' + writeTemp(stack, 'core3.html', '<!doctype html><meta charset="utf-8"><script src="file://' + stack.bundleFile + '"></script><p>core</p>'));
+  const refused = await mp.evaluate(async ({ scope, service, invite, passphrase }) => {
+    const m = new WDSCore.Client({ scope, service });
+    await m.redeemInvite({ inviteCode: invite, passphrase });
+    try { await m.dayStates(); return 'allowed'; } catch (e) { return e.name + ' ' + e.code; }
+  }, { scope: stack.scope, service: stack.docs.service, invite, passphrase: PASS + '-member' });
+  expect(refused).toBe('AuthError forbidden');
+  await mc.close();
+  await core.close(); await ctx.close();
+});
+
+// An app that embeds the frozen library 1.0.0 benefits without changes: the restore needs nothing of it, and it keeps working against a
+// server that retains day states and publishes the extra limit. The frozen file carries the production escrow pins, which this run's
+// servers do not have, so the test uses the frozen bytes with the pins of the run swapped in (nothing else is changed).
+test('an app with library 1.0.0 against the new server: unlock, write, history, export', async ({ browser, stack }) => {
+  const frozen = readFileSync(join(ROOT, 'client', 'dist', 'wds-1.0.0.js'), 'utf8');
+  expect(frozen).toMatch(/var BUILTIN_ESCROW_PINS = \["[^"]{43}","[^"]{43}"\];/);
+  const old = frozen.replace(/var BUILTIN_ESCROW_PINS = \[[^\]]*\];/, 'var BUILTIN_ESCROW_PINS = ' + JSON.stringify(stack.pins) + ';');
+  const file = writeTemp(stack, 'wds-1.0.0-testpins.js', old);
+  const ctx = await newContext(browser);
+  const page = await newPage(ctx);
+  await page.goto('file://' + writeTemp(stack, 'old-app.html', '<!doctype html><meta charset="utf-8"><script src="file://' + file + '"></script><p>old app</p>'));
+  const r = await page.evaluate(async ({ scope, service, joinCode, passphrase }) => {
+    const out = { version: WDSCore.version };
+    const c = new WDSCore.Client({ scope, service });
+    const info = await c.getScopeInfo();
+    out.limits = Object.keys(info.limits).sort();
+    const v = await c.createVault({ passphrase, joinCode });
+    await c.put('settings', { a: 1 });
+    await c.put('settings', { a: 2 });
+    out.history = (await c.history('settings')).versions.map((x) => x.version);
+    out.usage = (await c.usage()).versions;
+    out.hasTool = typeof WDS.connect({ scope, baseUrl: service }).vaultTool;
+    out.accessId = v.accessId;
+    return out;
+  }, { scope: stack.scope, service: stack.docs.service, joinCode: stack.joinCode, passphrase: PASS });
+  expect(r.version).toBe('1.0.0');
+  expect(r.limits).toContain('history_days');   // the server publishes it; the old library ignores it
+  expect(r.history).toEqual([2, 1]);
+  expect(r.hasTool).toBe('undefined');   // 1.0.0 has no tool API
+  // the old library's own export (vault dialog) still works
+  await page.evaluate(({ scope, service }) => { window.store = WDS.connect({ scope, baseUrl: service }); window.up = store.unlock(); }, { scope: stack.scope, service: stack.docs.service });
+  const dlg = dialogOf(page);
+  await dlg.getByLabel('Passphrase', { exact: true }).fill(PASS);
+  await dlg.getByRole('button', { name: 'Unlock' }).click();
+  await page.evaluate(() => window.up);
+  await page.evaluate(() => { void store.openVault(); });
+  const dl = page.waitForEvent('download');
+  await dialogOf(page).getByRole('button', { name: 'Export everything (ZIP, unencrypted)' }).click();
+  const zip = readZip(readFileSync(await (await dl).path()));
+  expect(JSON.parse(zip['settings.json'].toString('utf8'))).toEqual({ a: 2 });
   expect(page.problems).toEqual([]);
   await ctx.close();
 });

@@ -5,32 +5,42 @@
 <meta http-equiv="Content-Security-Policy" content="{{csp}}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>WIAI Datastore: Export</title>
+<title>WIAI Datastore: Export and restore</title>
 <style>
   :root { color-scheme: light dark; --fg: #1b1f23; --bg: #fff; --muted: #59636e; --line: #b9c0ca; --accent: #1c58b5; --accent-fg: #fff; --err: #b3261e; --ok: #1b6e3c; }
   @media (prefers-color-scheme: dark) { :root { --fg: #e9ecf0; --bg: #1d2128; --muted: #a5afbc; --line: #434c59; --accent: #7db0ff; --accent-fg: #0a1a33; --err: #ff9a90; --ok: #78d9a0; } }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   main { max-width: 38rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
   h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 .5rem; }
+  h2 { font-size: 1.2rem; line-height: 1.3; margin: 0 0 .4rem; }
   .lang { text-align: right; margin: 0 0 .5rem; font-size: .9rem; }
-  .lang button { font: inherit; background: none; border: 0; color: var(--accent); cursor: pointer; text-decoration: underline; padding: 0 .25rem; }
+  .lang button, button.link { font: inherit; background: none; border: 0; color: var(--accent); cursor: pointer; text-decoration: underline; padding: 0 .25rem; }
   .field { margin: 1rem 0; }
   label { display: block; font-weight: 600; margin-bottom: .2rem; }
-  input[type=text] { width: 100%; box-sizing: border-box; font: inherit; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+  label.check { display: flex; gap: .5rem; align-items: flex-start; font-weight: 400; margin: .8rem 0; }
+  label.check input { margin-top: .35rem; }
+  input[type=text], select { width: 100%; box-sizing: border-box; font: inherit; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
   input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .hint { color: var(--muted); font-size: .9rem; margin: .2rem 0 0; }
-  button.primary { font: inherit; padding: .55rem 1.2rem; border-radius: 6px; border: 0; background: var(--accent); color: var(--accent-fg); cursor: pointer; }
-  button.primary:disabled { opacity: .6; cursor: default; }
+  button.primary, button.secondary { font: inherit; padding: .55rem 1.2rem; border-radius: 6px; cursor: pointer; border: 1px solid var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-fg); }
+  button.secondary { background: none; color: var(--accent); }
+  button:disabled { opacity: .6; cursor: default; }
   #msg { margin: 1.25rem 0; min-height: 1.5rem; }
-  #msg.err { color: var(--err); } #msg.ok { color: var(--ok); }
+  #msg.err, .err { color: var(--err); } #msg.ok, .ok { color: var(--ok); }
+  section.box { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1rem; }
+  section.box ul { margin: .3rem 0 .6rem; padding-left: 1.2rem; color: var(--muted); font-size: .92rem; word-break: break-word; }
+  .row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+  .row select { flex: 1 1 14rem; width: auto; }
+  [hidden] { display: none !important; }
   details { margin-top: 2rem; color: var(--muted); font-size: .92rem; }
 </style>
 </head>
 <body>
 <main>
 <p class="lang"><button type="button" data-set-lang="en">English</button> | <button type="button" data-set-lang="de">Deutsch</button></p>
-<h1 data-t="title">Export a vault</h1>
-<p data-t="intro">Download everything in your vault, decrypted, as a ZIP file. This works for every app of the WIAI Datastore, also when the app itself is gone. You need your app ID, your access ID and your passphrase. The server only ever sees encrypted data.</p>
+<h1 data-t="title">Export and restore a vault</h1>
+<p data-t="intro">Here you can download everything in your vault as a ZIP file, and the owner of the vault can put it back to an earlier day. This works for every app of the WIAI Datastore, also when the app itself is gone. You need your app ID, your access ID and your passphrase. Data is end-to-end encrypted; the faculty holds a recovery key for emergencies.</p>
 
 <form id="form" novalidate>
   <div class="field">
@@ -43,9 +53,39 @@
     <input type="text" id="access" class="mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX">
     <p class="hint" data-t="accessHint">You can also enter it in the next window. You enter your passphrase there, never on this page.</p>
   </div>
-  <button type="submit" class="primary" id="go" data-t="go">Unlock and export</button>
+  <button type="submit" class="primary" id="go" data-t="go">Unlock</button>
 </form>
 <p id="msg" role="status" aria-live="polite"></p>
+
+<div id="tools" hidden>
+  <section class="box" id="exportBox">
+    <h2 data-t="exportH">Export</h2>
+    <p data-t="exportP">Download everything, decrypted, as a ZIP file. The files in the ZIP are not encrypted; store them carefully.</p>
+    <button type="button" class="secondary" id="exportGo" data-t="exportGo">Download everything as ZIP</button>
+  </section>
+
+  <section class="box" id="restoreBox" hidden>
+    <h2 data-t="restoreH">Go back to an earlier day</h2>
+    <p id="oldLib" data-t="oldLib" hidden>Restoring is not available on this page at the moment; the export works. A copy of this page that you saved earlier may need to be saved again from the faculty server.</p>
+    <p id="notOwner" data-t="notOwner" hidden>Only the owner of the vault can restore it.</p>
+    <div id="owner" hidden>
+      <p data-t="restoreP">Put the whole vault back to how it was at the end of a day. Days are listed up to 30 days back, only those on which something was saved. Entries that were changed since are replaced, entries that did not exist then are removed. The state before stays in the history, so you can undo the restore.</p>
+      <p id="noDays" data-t="noDays" hidden>No earlier states are kept yet.</p>
+      <div id="picker" class="field" hidden>
+        <label for="day" data-t="day">Day</label>
+        <div class="row"><select id="day"></select><button type="button" class="secondary" id="check" data-t="check">Check</button></div>
+      </div>
+      <div id="summary" hidden></div>
+      <p id="rmsg" role="status" aria-live="polite"></p>
+      <p id="fixes" hidden><button type="button" class="secondary" id="finishRekey" data-t="finishRekey" hidden>Finish re-encryption</button><button type="button" class="secondary" id="rerun" data-t="rerun" hidden>Run the restore again</button></p>
+      <div id="undoBox" hidden>
+        <button type="button" class="secondary" id="undo"></button>
+        <p class="hint" data-t="undoHint">Possible only while the earlier versions still exist.</p>
+      </div>
+    </div>
+  </section>
+  <p><button type="button" class="link" id="lockNow" data-t="lockNow">Lock now</button></p>
+</div>
 
 <details>
   <summary data-t="saveTitle">Keep this page for later</summary>
@@ -61,30 +101,92 @@
   var BASE = "{{base}}/";
   var TEXT = {
     en: {
-      title: "Export a vault",
-      intro: "Download everything in your vault, decrypted, as a ZIP file. This works for every app of the WIAI Datastore, also when the app itself is gone. You need your app ID, your access ID and your passphrase. The server only ever sees encrypted data.",
+      title: "Export and restore a vault",
+      intro: "Here you can download everything in your vault as a ZIP file, and the owner of the vault can put it back to an earlier day. This works for every app of the WIAI Datastore, also when the app itself is gone. You need your app ID, your access ID and your passphrase. Data is end-to-end encrypted; the faculty holds a recovery key for emergencies.",
       scope: "App ID", scopeHint: "On your access sheet in brackets after the app name, for example notenrechner-k7m2a9.",
       access: "Access ID (optional here)", accessHint: "You can also enter it in the next window. You enter your passphrase there, never on this page.",
-      go: "Unlock and export", saveTitle: "Keep this page for later",
+      go: "Unlock", saveTitle: "Keep this page for later",
       save: "Save this page as an HTML file (browser menu, \"Save page as\"). The saved file works from your disk as well: it loads the library from the faculty server and checks its checksum, so you need a connection but no other file. Do not create a new vault here.",
       download: "Download this page as a file",
       needScope: "Please enter the app ID.", badScope: "The app ID looks wrong. It has the form name-xxxxxx.",
       needLib: "The storage library could not be loaded. Check your connection and reload this page.",
-      working: "Unlocking. Keep this page open.", choose: "In the vault dialog choose \"Export everything\". The files in the ZIP are not encrypted; store them carefully.",
-      failed: "The export failed: {m}"
+      working: "Unlocking. Keep this page open.", unlocked: "Unlocked.",
+      failed: "That did not work: {m}", offline: "No connection to the server. Please try again.",
+      exportH: "Export", exportP: "Download everything, decrypted, as a ZIP file. The files in the ZIP are not encrypted; store them carefully.",
+      exportGo: "Download everything as ZIP", exporting: "Exporting {done} of {total}.", exported: "Done. {n} entries are in the ZIP file.",
+      choose: "In the vault dialog choose \"Export everything\". The files in the ZIP are not encrypted; store them carefully.",
+      restoreH: "Go back to an earlier day",
+      restoreP: "Put the whole vault back to how it was at the end of a day. Days are listed up to 30 days back, only those on which something was saved. Entries that were changed since are replaced, entries that did not exist then are removed. The state before stays in the history, so you can undo the restore.",
+      oldLib: "Restoring is not available on this page at the moment; the export works. A copy of this page that you saved earlier may need to be saved again from the faculty server.",
+      notOwner: "Only the owner of the vault can restore it.",
+      noDays: "No earlier states are kept yet.", day: "Day", dayLabel: "{date} (end of day, German time)",
+      check: "Check", checking: "Checking {done} of {total} entries.",
+      sumFor: "Result of the check for {date}:", sumPut: "{n} entries will be put back to their state of that day.", sumDel: "{n} entries did not exist then and will be removed.",
+      sumSame: "{n} entries are unchanged.", sumUnknown: "{n} entries cannot be restored (no state from that day). They stay as they are.",
+      sumBytes: "Space needed: {size}.", sumNone: "Nothing to restore: the vault already matches that day.",
+      names: "The names are decrypted here and shown only on this page.", more: "and {n} more",
+      exportFirst: "We recommend that you download the export first.",
+      closed: "I have closed the app on all devices.",
+      restoreGo: "Restore",
+      noLock: "There is no lock. If another device saves while the restore runs, that entry is reported and not overwritten. Changes made after that day are replaced.",
+      restoring: "Restoring {done} of {total}.",
+      restored: "Done. {w} entries put back, {d} removed.",
+      conflicts: "{n} entries changed while the restore ran and were left as they are: {names}.", rerun: "Run the restore again",
+      failedList: "{n} entries could not be written: {names}.",
+      noUndoList: "This browser could not keep the list for undoing, so this restore cannot be undone from here.",
+      undoGo: "Undo the restore of {day}", undoHint: "Possible only while the earlier versions still exist.",
+      undoing: "Undoing {done} of {total}.", undone: "Done. {r} entries put back, {d} removed, {c} left alone because they changed since, {f} could not be undone.",
+      undoLeft: "{n} entries stay on the list for another try, for example when the vault is full.",
+      rekeyPending: "The vault is still being re-encrypted after a member was removed. Finish that first.", finishRekey: "Finish re-encryption",
+      rekeying: "Re-encrypting. {left} left.", rekeyDone: "The re-encryption is finished. You can check again.",
+      readOnly: "The service is read-only at the moment because its disk is almost full. Please try again later.",
+      suspended: "The faculty has paused this app. Restoring is not possible now.",
+      tooLarge: "The old values need {need}, but a vault holds at most {free}. Ask the person who runs the app.",
+      lockNow: "Lock now"
     },
     de: {
-      title: "Tresor exportieren",
-      intro: "Laden Sie alles aus Ihrem Tresor entschlüsselt als ZIP-Datei herunter. Das funktioniert für jede App des WIAI Datastore, auch wenn die App selbst nicht mehr existiert. Sie brauchen Ihre App-ID, Ihre Zugangskennung und Ihre Passphrase. Der Server sieht nur verschlüsselte Daten.",
+      title: "Tresor exportieren und wiederherstellen",
+      intro: "Hier laden Sie alles aus Ihrem Tresor als ZIP-Datei herunter, und die Eigentümerin oder der Eigentümer des Tresors kann ihn auf einen früheren Tag zurücksetzen. Das funktioniert für jede App des WIAI Datastore, auch wenn die App selbst nicht mehr existiert. Sie brauchen Ihre App-ID, Ihre Zugangskennung und Ihre Passphrase. Die Daten sind Ende-zu-Ende-verschlüsselt; die Fakultät verwahrt für Notfälle einen Wiederherstellungsschlüssel.",
       scope: "App-ID", scopeHint: "Auf Ihrem Zugangsblatt in Klammern hinter dem App-Namen, zum Beispiel notenrechner-k7m2a9.",
       access: "Zugangskennung (hier optional)", accessHint: "Sie können sie auch im nächsten Fenster eingeben. Ihre Passphrase geben Sie dort ein, nie auf dieser Seite.",
-      go: "Entsperren und exportieren", saveTitle: "Diese Seite aufbewahren",
+      go: "Entsperren", saveTitle: "Diese Seite aufbewahren",
       save: "Speichern Sie diese Seite als HTML-Datei (Browsermenü, \"Seite speichern unter\"). Die gespeicherte Datei funktioniert auch von Ihrer Festplatte: Sie lädt die Bibliothek vom Server der Fakultät und prüft deren Prüfsumme. Sie brauchen also eine Verbindung, aber keine weitere Datei. Legen Sie hier keinen neuen Tresor an.",
       download: "Diese Seite als Datei herunterladen",
       needScope: "Bitte geben Sie die App-ID ein.", badScope: "Die App-ID sieht falsch aus. Sie hat die Form name-xxxxxx.",
       needLib: "Die Speicherbibliothek konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und laden Sie die Seite neu.",
-      working: "Entsperren läuft. Lassen Sie diese Seite geöffnet.", choose: "Wählen Sie im Tresor-Dialog „Alles exportieren“. Die Dateien in der ZIP-Datei sind nicht verschlüsselt; bewahren Sie sie sorgfältig auf.",
-      failed: "Der Export ist fehlgeschlagen: {m}"
+      working: "Entsperren läuft. Lassen Sie diese Seite geöffnet.", unlocked: "Entsperrt.",
+      failed: "Das hat nicht geklappt: {m}", offline: "Keine Verbindung zum Server. Bitte versuchen Sie es noch einmal.",
+      exportH: "Exportieren", exportP: "Laden Sie alles entschlüsselt als ZIP-Datei herunter. Die Dateien in der ZIP-Datei sind nicht verschlüsselt; bewahren Sie sie sorgfältig auf.",
+      exportGo: "Alles als ZIP herunterladen", exporting: "Export: {done} von {total}.", exported: "Fertig. {n} Einträge sind in der ZIP-Datei.",
+      choose: "Wählen Sie im Tresor-Dialog „Alles exportieren“. Die Dateien in der ZIP-Datei sind nicht verschlüsselt; bewahren Sie sie sorgfältig auf.",
+      restoreH: "Auf einen früheren Tag zurückgehen",
+      restoreP: "Setzen Sie den ganzen Tresor auf den Stand am Ende eines Tages zurück. Zur Wahl stehen bis zu 30 Tage, an denen etwas gespeichert wurde. Einträge, die sich seitdem geändert haben, werden ersetzt; Einträge, die es damals noch nicht gab, werden entfernt. Der Stand davor bleibt im Verlauf, Sie können die Wiederherstellung also rückgängig machen.",
+      oldLib: "Wiederherstellen ist auf dieser Seite im Moment nicht möglich; der Export funktioniert. Eine Kopie dieser Seite, die Sie früher gespeichert haben, müssen Sie unter Umständen vom Server der Fakultät neu speichern.",
+      notOwner: "Nur die Eigentümerin oder der Eigentümer des Tresors kann ihn wiederherstellen.",
+      noDays: "Es sind noch keine früheren Stände gespeichert.", day: "Tag", dayLabel: "{date} (Tagesende, deutsche Zeit)",
+      check: "Prüfen", checking: "Prüfe Eintrag {done} von {total}.",
+      sumFor: "Ergebnis der Prüfung für {date}:", sumPut: "{n} Einträge werden auf ihren Stand von diesem Tag zurückgesetzt.", sumDel: "{n} Einträge gab es damals noch nicht und werden entfernt.",
+      sumSame: "{n} Einträge sind unverändert.", sumUnknown: "{n} Einträge können nicht wiederhergestellt werden (kein Stand von diesem Tag). Sie bleiben, wie sie sind.",
+      sumBytes: "Benötigter Platz: {size}.", sumNone: "Nichts wiederherzustellen: Der Tresor entspricht bereits diesem Tag.",
+      names: "Die Namen werden hier entschlüsselt und nur auf dieser Seite angezeigt.", more: "und {n} weitere",
+      exportFirst: "Wir empfehlen, zuerst den Export herunterzuladen.",
+      closed: "Ich habe die App auf allen Geräten geschlossen.",
+      restoreGo: "Wiederherstellen",
+      noLock: "Es gibt keine Sperre. Speichert ein anderes Gerät, während die Wiederherstellung läuft, wird dieser Eintrag gemeldet und nicht überschrieben. Änderungen nach diesem Tag werden ersetzt.",
+      restoring: "Stelle her: {done} von {total}.",
+      restored: "Fertig. {w} Einträge zurückgesetzt, {d} entfernt.",
+      conflicts: "{n} Einträge haben sich während der Wiederherstellung geändert und blieben, wie sie sind: {names}.", rerun: "Wiederherstellung noch einmal ausführen",
+      failedList: "{n} Einträge konnten nicht geschrieben werden: {names}.",
+      noUndoList: "Dieser Browser konnte die Liste für das Rückgängigmachen nicht behalten. Diese Wiederherstellung lässt sich von hier aus nicht rückgängig machen.",
+      undoGo: "Wiederherstellung vom {day} rückgängig machen", undoHint: "Nur möglich, solange die früheren Versionen noch vorhanden sind.",
+      undoing: "Mache rückgängig: {done} von {total}.", undone: "Fertig. {r} Einträge zurückgesetzt, {d} entfernt, {c} unangetastet, weil sie sich seitdem geändert haben, {f} nicht rückgängig zu machen.",
+      undoLeft: "{n} Einträge bleiben für einen neuen Versuch auf der Liste, zum Beispiel wenn der Tresor voll ist.",
+      rekeyPending: "Der Tresor wird noch neu verschlüsselt, weil ein Mitglied entfernt wurde. Schließen Sie das zuerst ab.", finishRekey: "Neu-Verschlüsselung abschließen",
+      rekeying: "Verschlüssele neu. Noch {left}.", rekeyDone: "Die Neu-Verschlüsselung ist abgeschlossen. Sie können jetzt prüfen.",
+      readOnly: "Der Dienst ist im Moment nur lesbar, weil sein Speicher fast voll ist. Bitte versuchen Sie es später noch einmal.",
+      suspended: "Die Fakultät hat diese App pausiert. Wiederherstellen ist jetzt nicht möglich.",
+      tooLarge: "Die alten Werte brauchen {need}, ein Tresor fasst aber höchstens {free}. Fragen Sie die Person, die die App betreibt.",
+      lockNow: "Jetzt sperren"
     }
   };
   var lang = /^de/i.test(navigator.language || "") ? "de" : "en";
@@ -93,16 +195,205 @@
     var s = TEXT[lang][key] || TEXT.en[key] || key;
     return s.replace(/\{(\w+)\}/g, function (m, k) { return params && params[k] !== undefined ? params[k] : m; });
   }
+  function el(tag, text, cls) { var e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+  function say(kind, text) { var m = $("msg"); m.className = kind || ""; m.textContent = text; }
+  function rsay(kind, text) { var m = $("rmsg"); m.className = kind || ""; m.textContent = text; }
+  function size(n) { return n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB"; }
+
+  var store = null, tool = null, plan = null, days = [], view = null, undoDay = null, busy = false;
+  var redraws = [];   // functions that draw dynamic text again after a language change
+
   function setLang(l) {
     lang = l;
     document.documentElement.lang = l;
     document.documentElement.setAttribute("data-lang", l);
-    document.querySelectorAll("[data-t]").forEach(function (el) { el.textContent = t(el.getAttribute("data-t")); });
-    document.title = "WIAI Datastore: " + t("title");
+    document.querySelectorAll("[data-t]").forEach(function (e) { e.textContent = t(e.getAttribute("data-t")); });
+    document.title = "WIAI Datastore: " + (l === "de" ? "Exportieren und wiederherstellen" : "Export and restore");
+    redraws.forEach(function (f) { f(); });
   }
-  function say(kind, text) { var m = $("msg"); m.className = kind || ""; m.textContent = text; }
   document.querySelectorAll("[data-set-lang]").forEach(function (b) { b.onclick = function () { setLang(b.getAttribute("data-set-lang")); }; });
+
+  // ---- days ----
+  function dayLabel(day) {
+    var d = new Date(day + "T12:00:00Z"), text = day;
+    try { text = d.toLocaleDateString(lang === "de" ? "de-DE" : "en-GB", { timeZone: "UTC", dateStyle: "full" }); } catch (e) { /* keep the ISO date */ }
+    return t("dayLabel", { date: text });
+  }
+  function drawDays() {
+    var sel = $("day"), keep = sel.value;
+    sel.textContent = "";
+    days.forEach(function (d) { var o = el("option", dayLabel(d.day)); o.value = d.day; sel.appendChild(o); });
+    if (keep) sel.value = keep;
+    $("noDays").hidden = days.length > 0;
+    $("picker").hidden = days.length === 0;
+  }
+  redraws.push(function () { if (days.length) drawDays(); });
+  function drawUndo() {
+    var info = tool && tool.undoInfo();
+    $("undoBox").hidden = !info;
+    if (info) { undoDay = info.day; $("undo").textContent = t("undoGo", { day: info.day }); }
+  }
+  redraws.push(function () { if (tool) drawUndo(); });
+
+  // ---- summary of a plan ----
+  function names(list) {
+    var ul = el("ul"), shown = list.slice(0, 40);
+    shown.forEach(function (n) { ul.appendChild(el("li", n === null ? "…" : n)); });
+    if (list.length > shown.length) ul.appendChild(el("li", t("more", { n: list.length - shown.length })));
+    return ul;
+  }
+  function drawSummary() {
+    var box = $("summary");
+    box.textContent = "";
+    if (!plan) { box.hidden = true; return; }
+    box.hidden = false;
+    box.appendChild(el("p", t("sumFor", { date: dayLabel(plan.day) }), "hint"));   // the plan belongs to this day, whatever the list shows now
+    var work = plan.puts.length + plan.dels.length;
+    if (plan.puts.length) { box.appendChild(el("p", t("sumPut", { n: plan.puts.length }))); box.appendChild(names(plan.puts.map(function (p) { return p.name; }))); }
+    if (plan.dels.length) { box.appendChild(el("p", t("sumDel", { n: plan.dels.length }))); box.appendChild(names(plan.dels.map(function (p) { return p.name; }))); }
+    if (plan.unknown.length) { box.appendChild(el("p", t("sumUnknown", { n: plan.unknown.length }))); box.appendChild(names(plan.unknown.map(function (p) { return p.name; }))); }
+    box.appendChild(el("p", t("sumSame", { n: plan.same + plan.internal }), "hint"));
+    if (work && (plan.puts.length || plan.dels.length)) box.appendChild(el("p", t("names"), "hint"));
+    if (!work) { box.appendChild(el("p", t("sumNone"))); return; }
+    if (plan.bytes) box.appendChild(el("p", t("sumBytes", { size: size(plan.bytes) }), "hint"));
+    box.appendChild(el("p", t("exportFirst")));
+    var lab = el("label", null, "check"), cb = document.createElement("input");
+    cb.type = "checkbox"; cb.id = "closed";
+    lab.appendChild(cb); lab.appendChild(el("span", t("closed")));
+    box.appendChild(lab);
+    var go = el("button", t("restoreGo"), "primary");
+    go.type = "button"; go.id = "restoreGo"; go.disabled = true;
+    cb.onchange = function () { go.disabled = !cb.checked || busy; };
+    go.onclick = doRestore;
+    box.appendChild(go);
+    box.appendChild(el("p", t("noLock"), "hint"));
+  }
+  redraws.push(drawSummary);
+
+  // ---- messages for the errors of the tool ----
+  function explain(e) {
+    var code = e && e.code, m = (e && e.message) || String(e);
+    $("fixes").hidden = true; $("finishRekey").hidden = true; $("rerun").hidden = true;
+    if (code === "rekey_pending") { $("fixes").hidden = false; $("finishRekey").hidden = false; view = function () { rsay("err", t("rekeyPending")); }; }
+    else if (code === "read_only") view = function () { rsay("err", t("readOnly")); };
+    else if (code === "scope_suspended") view = function () { rsay("err", t("suspended")); };
+    else if (code === "restore_too_large") view = function () { rsay("err", t("tooLarge", { need: size(e.need), free: size(e.free) })); };
+    else if (code === "forbidden") { $("owner").hidden = true; $("notOwner").hidden = false; view = function () { rsay("", ""); }; }
+    else if (e && e.name === "OfflineError") view = function () { rsay("err", t("offline")); };
+    else view = function () { rsay("err", t("failed", { m: m })); };
+    view();
+  }
+  redraws.push(function () { if (view) view(); });
+  function progressLine(key) { return function (done, total) { var v = function () { rsay("", t(key, { done: done, total: total })); }; view = v; v(); }; }
+  function setBusy(on) {
+    busy = on;
+    ["check", "exportGo", "undo", "finishRekey", "rerun", "day"].forEach(function (id) { $(id).disabled = on; });
+    var g = $("restoreGo"), c = $("closed");
+    if (g) g.disabled = on || !(c && c.checked);
+  }
+
+  // ---- actions ----
+  async function doCheck() {
+    if (busy || !days.length) return;
+    plan = null; drawSummary(); $("fixes").hidden = true;
+    setBusy(true);
+    try {
+      plan = await tool.plan($("day").value, progressLine("checking"));
+      view = function () { rsay("", ""); }; view();
+      drawSummary();
+    } catch (e) { explain(e); } finally { setBusy(false); }
+  }
+  // The result of a check is for one day: another choice in the list drops it, and a restore never runs a plan of a different day.
+  function dayChanged() {
+    if (busy || !plan) return;
+    plan = null; drawSummary();
+    view = function () { rsay("", ""); }; view();
+    $("fixes").hidden = true; $("finishRekey").hidden = true; $("rerun").hidden = true;
+  }
+  async function doRestore() {
+    if (busy || !plan || plan.day !== $("day").value) return;
+    var p = plan;
+    setBusy(true);
+    try {
+      var r = await tool.run(p, progressLine("restoring"));
+      plan = null; drawSummary(); drawUndo();
+      view = function () {
+        var ok = true, box = $("rmsg");
+        box.className = "ok"; box.textContent = t("restored", { w: r.written, d: r.deleted });
+        if (r.conflicts.length) { box.appendChild(el("br")); box.appendChild(document.createTextNode(t("conflicts", { n: r.conflicts.length, names: r.conflicts.join(", ") }))); ok = false; }
+        if (r.failed.length) { box.appendChild(el("br")); box.appendChild(document.createTextNode(t("failedList", { n: r.failed.length, names: r.failed.map(function (f) { return (f.name || "?") + " (" + f.code + ")"; }).join(", ") }))); ok = false; }
+        if (!r.undoSaved && (r.written || r.deleted)) { box.appendChild(el("br")); box.appendChild(document.createTextNode(t("noUndoList"))); }
+        if (!ok) box.className = "err";
+        $("fixes").hidden = !r.conflicts.length; $("rerun").hidden = !r.conflicts.length;
+      };
+      view();
+      loadDays(true);
+    } catch (e) { explain(e); drawUndo(); } finally { setBusy(false); }
+  }
+  async function doUndo() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      var r = await tool.undo(progressLine("undoing"));
+      view = function () {
+        rsay(r.conflicts.length || r.failed.length ? "err" : "ok", t("undone", { r: r.restored, d: r.deleted, c: r.conflicts.length, f: r.failed.length }));
+        if (r.remaining) { var m = $("rmsg"); m.appendChild(el("br")); m.appendChild(document.createTextNode(t("undoLeft", { n: r.remaining }))); }
+      };
+      view(); plan = null; drawSummary(); drawUndo();
+      loadDays(true);
+    } catch (e) { explain(e); } finally { setBusy(false); }
+  }
+  async function doFinishRekey() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await tool.finishRekey(function (done, left) { view = function () { rsay("", t("rekeying", { left: left })); }; view(); });
+      $("fixes").hidden = true; $("finishRekey").hidden = true;
+      view = function () { rsay("ok", t("rekeyDone")); }; view();
+    } catch (e) { explain(e); } finally { setBusy(false); }
+  }
+  async function doExport() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (tool) {
+        var r = await tool.exportAll(function (done, total) { say("", t("exporting", { done: done, total: total })); });
+        say("ok", t("exported", { n: r.count }));
+      } else {
+        say("", t("choose"));
+        await store.openVault();   // 1.0.0: the vault dialog has "Export everything"
+        say("", "");
+      }
+    } catch (e) { say("err", t("failed", { m: (e && e.message) || String(e) })); } finally { setBusy(false); }
+  }
+  async function loadDays(quiet) {
+    try {
+      var d = await tool.days();
+      days = d.days;
+      drawDays();
+    } catch (e) { if (!quiet) explain(e); }
+  }
+  async function afterUnlock() {
+    $("tools").hidden = false;
+    $("go").disabled = true; $("scope").readOnly = true; $("access").readOnly = true;
+    say("ok", t("unlocked"));
+    tool = typeof store.vaultTool === "function" ? store.vaultTool() : null;
+    $("restoreBox").hidden = false;
+    if (!tool) { $("oldLib").hidden = false; return; }
+    if (tool.role() !== "owner") { $("notOwner").hidden = false; return; }
+    $("owner").hidden = false;
+    drawUndo();
+    await loadDays(false);
+  }
+
   setLang(lang);
+  $("check").onclick = doCheck;
+  $("day").onchange = dayChanged;
+  $("undo").onclick = doUndo;
+  $("finishRekey").onclick = doFinishRekey;
+  $("rerun").onclick = doCheck;
+  $("exportGo").onclick = doExport;
+  $("lockNow").onclick = function () { if (store) store.lock(); else location.reload(); };
 
   $("form").onsubmit = async function (ev) {
     ev.preventDefault();
@@ -120,15 +411,12 @@
     var go = $("go");
     go.disabled = true;
     say("", t("working"));
-    var store = WDS.connect({ scope: scope, baseUrl: BASE });
+    store = WDS.connect({ scope: scope, baseUrl: BASE });
     try {
       await store.unlock();
-      say("", t("choose"));
-      await store.openVault();   // the vault dialog has "Export everything"; "Lock now" reloads this page
-      say("", "");
+      await afterUnlock();
     } catch (e) {
       say("err", t("failed", { m: (e && e.message) || String(e) }));
-    } finally {
       go.disabled = false;
     }
   };
