@@ -19,7 +19,7 @@ The rules that matter are in llms.txt; they are not repeated here. What this gui
 
 ## 1. Register a scope
 
-Staff of the University of Bamberg open the dashboard at {{base}}/, sign in with login.psi and choose "Create a new app" (a name, a contact e-mail address, optionally a description). The dashboard then shows the **scope ID** (the "app ID": a short name plus six random characters, like `notenrechner-k7m2a9`), the **text for Claude** (it is also the section for the app's CLAUDE.md and AGENTS.md) and the **join code**.
+Staff of the University of Bamberg open the dashboard at {{base}}/dashboard, sign in with login.psi and choose "Create a new app" (a name, a contact e-mail address, optionally a description). The dashboard then shows the **scope ID** (the "app ID": a short name plus six random characters, like `notenrechner-k7m2a9`), the **text for Claude** (it is also the section for the app's CLAUDE.md and AGENTS.md) and the **join code**.
 The scope ID is public and is written into the app. The join code is not: hand it to the users, never put it into the app. Staff see number, size and dates of the vaults, never contents.
 
 ## 2. The script tag

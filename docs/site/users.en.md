@@ -1,6 +1,6 @@
 # Using an app with WIAI Datastore
 
-Apps that point to the WIAI Datastore process your data only on your device and keep it **encrypted** on a faculty server: the app encrypts it before it is sent. You can then reach your data from several devices and invite a stand-in or a small team. This page explains what you need, what to keep safe and who can see what. [Deutsche Fassung]({{base}}/docs/users.de)
+The WIAI Datastore is a storage service of the WIAI faculty for small web apps that staff of the University of Bamberg build for their own work. Such an app processes your data on your device and keeps it **encrypted** on the faculty’s server: the app encrypts it before it is sent. You can then reach your data from several devices and invite a stand-in or a small team. This page explains what you need, what to keep safe and who can see what. [Deutsche Fassung]({{base}}/docs/users.de)
 
 ## What you need
 

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WIAI Datastore: verschlüsselter Speicher für selbst gebaute Apps</title>
+<meta name="description" content="Der WIAI Datastore ist ein kostenloser Speicher der Fakultät WIAI für die Daten kleiner Web-Apps, die Beschäftigte der Universität Bamberg mit Claude Code für die eigene Arbeit bauen. Die Daten liegen verschlüsselt auf dem Server der Fakultät, sind auf mehreren Geräten verfügbar und gesichert.">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="{{base}}/landing.css">
+<link rel="alternate" hreflang="en" href="{{base}}/en">
+</head>
+<body>
+<a class="skip" href="#inhalt">Zum Inhalt springen</a>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="{{base}}/">WIAI Datastore<small>Universität Bamberg, Fakultät WIAI</small></a>
+    <nav class="tools" aria-label="Seitenkopf">
+      <a class="lang" href="{{base}}/en" hreflang="en" lang="en">English</a>
+      <a class="login" href="{{base}}/dashboard?lang=de">Anmelden / Zum Dashboard</a>
+    </nav>
+  </div>
+</header>
+<main id="inhalt" class="wrap">
+  <h1>Verschlüsselter Speicher für Apps, die Sie mit KI bauen</h1>
+  <p class="lead">Der WIAI Datastore speichert die Daten kleiner Web-Apps, die sich Beschäftigte der Universität Bamberg von Claude Code oder einem anderen KI-Assistenten für die eigene Arbeit bauen lassen, zum Beispiel eine Notenübersicht oder eine Zeiterfassung. Die App verschlüsselt die Daten auf Ihrem Gerät und legt sie auf dem Server der Fakultät WIAI ab, der die Inhalte nicht lesen kann. So haben Sie Ihre Daten auf mehreren Geräten, sie sind gesichert, und Sie können sie mit einer Vertretung oder einem kleinen Team teilen. Der Dienst ist kostenlos.</p>
+  <div class="actions">
+    <a class="button" href="#app-bauen">Ich möchte eine App bauen</a>
+    <a class="button secondary" href="#nutzen">Ich möchte eine App nutzen</a>
+    <a class="button secondary" href="{{base}}/dashboard?lang=de">Anmelden</a>
+  </div>
+
+  <h2 id="vorteile">Was Sie davon haben</h2>
+  <p>Mit Claude Code bekommen Sie für einen eigenen Arbeitsablauf eine App mit genau den Eingaben, Prüfungen und Übersichten, die Sie brauchen, statt einer Excel-Tabelle. Ohne den Datastore bleiben die Daten einer solchen App in dem einen Browser, in dem sie läuft. Mit dem Datastore:</p>
+  <ul class="points">
+    <li>Sie öffnen dieselben Daten am Rechner im Büro und am Laptop.</li>
+    <li>Der Server bewahrt frühere Versionen jedes Eintrags auf und 30 Tage lang den Stand am Ende jedes Tages. Sie können Ihre Daten auf einen dieser Tage zurücksetzen.</li>
+    <li>Sie geben einer Vertretung oder einem kleinen Team Zugang und entziehen ihn wieder, wenn er nicht mehr gebraucht wird.</li>
+  </ul>
+
+  <h2 id="ki">Die KI sieht Ihre echten Daten nicht</h2>
+  <p>Claude baut und testet die App mit erfundenen Testdaten in einem Testbereich des Dienstes. Ihre echten Daten bekommt Claude nicht zu sehen, solange Sie weder die Daten noch eine aus der App exportierte Datei selbst in das Gespräch kopieren. Mit den echten Daten arbeitet die fertige App auf Ihrem eigenen Gerät. Deshalb passt sie auch für personenbezogene oder vertrauliche Daten.</p>
+
+  <h2 id="passt">Was passt und was nicht</h2>
+  <p><strong>Passt:</strong></p>
+  <ul>
+    <li>Ihre eigenen Daten, auf mehreren Geräten.</li>
+    <li>Eine Vertretung, die zeitweise mitarbeitet.</li>
+    <li>Ein kleines Team mit gemeinsamen Daten. Die App überschreibt nichts unbemerkt: Haben zwei Personen denselben Eintrag geändert, fragt sie nach. Claude kann die App so bauen, dass Änderungen zusammengeführt werden, wo das geht.</li>
+    <li>Mehrere Personen, die dieselbe App mit getrennten Daten nutzen.</li>
+  </ul>
+  <p><strong>Passt nicht:</strong></p>
+  <ul>
+    <li>Apps, die Daten vieler Personen an einer Stelle sammeln: Umfragen, Anmeldelisten, Abstimmungen, Abgaben von Studierenden.</li>
+    <li>Alles, was der Server selbst tun müsste: E-Mails versenden, zeitgesteuerte Aufgaben, öffentliche Seiten, Suche über die Daten mehrerer Personen.</li>
+  </ul>
+
+  <h2 id="app-bauen">Eine App bauen</h2>
+  <p>Sie brauchen eine Uni-Kennung als Beschäftigte oder Beschäftigter der Universität Bamberg und Claude Code oder einen anderen KI-Assistenten. Einen eigenen Server brauchen Sie nicht.</p>
+  <ol>
+    <li>Öffnen Sie das <a href="{{base}}/dashboard?lang=de">Dashboard</a>, melden Sie sich mit Ihrer Uni-Kennung an und legen Sie eine neue App an.</li>
+    <li>Kopieren Sie den „Text für Claude“ aus dem Dashboard in Ihr Gespräch mit Claude Code.</li>
+    <li>Claude baut die App oder baut Ihre bestehende App um und testet sie.</li>
+    <li>Geben Sie den Beitrittscode aus dem Dashboard an die Personen weiter, die die App nutzen sollen, zusammen mit einem Link auf den Teil <a href="#nutzen">Eine App nutzen</a> dieser Seite.</li>
+  </ol>
+  <p>Mit dem Beitrittscode legt jede Person, die die App nutzt, einmal einen Tresor an, ihren verschlüsselten Speicherplatz in der App. Ein Tresor fasst 200 MB, eine App kann bis zu 50 Tresore haben. Brauchen Sie mehr, wenden Sie sich an den Betrieb des Dienstes.</p>
+  <p>Hat Ihre App ihre Daten bisher nur im Browser gespeichert, übernimmt die neue Version diese Daten. Sagen Sie Ihren Nutzenden, dass sie die neue Version so öffnen sollen wie die alte, also dieselbe Datei am selben Ort oder dieselbe Webadresse. Sonst findet die neue Version die alten Daten nicht.</p>
+
+  <h2 id="nutzen">Eine App nutzen</h2>
+  <p>Jemand hat eine App gebaut, die ihre Daten im WIAI Datastore speichert, und Ihnen diese Seite geschickt. Ihre Daten liegen dort in einem Tresor, Ihrem verschlüsselten Speicherplatz in der App. Sie brauchen drei Dinge:</p>
+  <ol class="needs">
+    <li><strong>Einen Beitrittscode</strong> Sie bekommen ihn von der Person, die die App gebaut hat, und brauchen ihn nur einmal, um Ihren Tresor anzulegen. Lädt jemand Sie in seinen Tresor ein, bekommen Sie stattdessen einen Einladungscode.</li>
+    <li><strong>Eine eigene Passphrase</strong> Mindestens 12 Zeichen. Vier oder mehr unzusammenhängende Wörter eignen sich gut („lila Elefant marschiert langsam“). Sehr verbreitete Passphrasen und solche aus bekannten Datenlecks weist die App zurück.</li>
+    <li><strong>Ihr Zugangsblatt</strong> Die App zeigt es, sobald Ihr Tresor angelegt ist. Darauf stehen Ihre Zugangskennung, mit der Sie sich auf einem neuen Gerät anmelden, und Ihr Notfallcode für eine vergessene Passphrase. Drucken Sie das Blatt aus und bewahren Sie es getrennt von Ihrem Rechner auf.</li>
+  </ol>
+  <p class="note"><strong>Niemand kann Ihre Passphrase zurücksetzen.</strong> Der Server kennt sie nicht. Haben Sie sie vergessen, stellt die Fakultät Ihren Zugang mit dem Notfallcode wieder her. Ohne den Notfallcode lassen sich Ihre Daten nicht wiederherstellen. Wurden Sie in einen fremden Tresor eingeladen, lädt die Person, die ihn angelegt hat, Sie neu ein.</p>
+  <ul class="points">
+    <li><strong>Neues Gerät.</strong> Öffnen Sie die App und geben Sie Zugangskennung und Passphrase ein. Sie sehen dieselben Daten wie auf Ihren anderen Geräten.</li>
+    <li><strong>Teilen.</strong> Wer einen Tresor angelegt hat, kann in der App unter <strong>Tresor</strong> eine Vertretung oder ein Team einladen und den Zugang später wieder entziehen.</li>
+    <li><strong>Gleichzeitig ändern.</strong> Die App fragt nach, bevor sie etwas überschreibt.</li>
+    <li><strong>Früherer Tag.</strong> Wer einen Tresor angelegt hat, kann ihn auf der Seite <a href="{{base}}/export/">Exportieren und wiederherstellen</a> auf den Stand eines der letzten 30 Tage zurücksetzen.</li>
+    <li><strong>Export.</strong> In der App unter <strong>Tresor</strong> › <strong>Alles exportieren</strong> laden Sie die Daten Ihres Tresors als ZIP-Datei herunter. Heruntergeladene Dateien sind nicht verschlüsselt.</li>
+  </ul>
+  <p>Alles Weitere, auch die Wiederherstellung Schritt für Schritt, steht in der <a href="{{base}}/docs/users.de">ausführlichen Anleitung</a>.</p>
+
+  <h2 id="datenschutz">Was die Fakultät sehen kann</h2>
+  <p class="quote">Die Daten sind Ende-zu-Ende-verschlüsselt; die Fakultät verwahrt für Notfälle einen Wiederherstellungsschlüssel.</p>
+  <p>Ende-zu-Ende-verschlüsselt heißt: Die App verschlüsselt die Daten auf Ihrem Gerät, bevor sie sie an den Server schickt.</p>
+  <ul>
+    <li>Der Server speichert nur verschlüsselte Daten. Namen, Texte und Dateien in Ihrem Tresor sieht er nicht.</li>
+    <li>Er sieht, welche App Sie nutzen, wie viele Einträge Sie haben und wie groß sie sind, wann Daten gespeichert und abgerufen werden, wie viele Personen Zugang haben und, technisch bedingt, IP-Adressen. Mit Namen kennt er nur die Beschäftigten, die im Dashboard eine App anlegen und verwalten. Wer eine App nutzt, ist für ihn ein Tresor ohne Namen.</li>
+    <li>Für Notfälle verwahrt die Fakultät einen Wiederherstellungsschlüssel. Wer ihn besitzt, kann technisch jeden Tresor entschlüsseln. Er wird nur im Wiederherstellungsverfahren mit dem Notfallcode verwendet, und jede Nutzung wird protokolliert.</li>
+    <li>Die App selbst sieht Ihre Daten, solange sie läuft. Nutzen Sie nur Apps, denen Sie vertrauen.</li>
+  </ul>
+  <p>Die Einzelheiten, auch zur Prüfung Ihrer Passphrase auf Datenlecks, stehen in den <a href="{{base}}/privacy?lang=de">Datenschutzhinweisen</a>.</p>
+  <h2 id="links">Weiterlesen</h2>
+  <ul class="links">
+    <li><a href="{{base}}/dashboard?lang=de">Dashboard</a> für Beschäftigte: Apps anlegen und verwalten</li>
+    <li><a href="{{base}}/docs/users.de">Ausführliche Anleitung für Nutzende</a>, mit Wiederherstellung und Datenübernahme</li>
+    <li><a href="{{base}}/export/">Exportieren und wiederherstellen</a>: die Daten eines Tresors entschlüsselt als ZIP-Datei; für die Person, die den Tresor angelegt hat, auch das Zurücksetzen auf einen früheren Tag</li>
+    <li><a href="{{base}}/privacy?lang=de">Datenschutzhinweise</a></li>
+    <li><a href="{{base}}/llms.txt">Dokumentation für Claude</a> (englisch)</li>
+    <li><a href="{{repo_url}}">Quellcode auf GitHub</a> (MIT-Lizenz)</li>
+  </ul>
+</main>
+<footer>
+  <div class="wrap">
+    <p>WIAI Datastore von <a href="https://psi.uni-bamberg.de/">Dominik Herrmann</a>, <a href="https://www.uni-bamberg.de/wiai/">Fakultät Wirtschaftsinformatik und Angewandte Informatik (WIAI)</a>, Universität Bamberg.</p>
+    <p>Verantwortliche und Kontakt: <a href="{{base}}/privacy?lang=de">Datenschutzhinweise</a> · <a href="https://www.uni-bamberg.de/impressum/">Impressum</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

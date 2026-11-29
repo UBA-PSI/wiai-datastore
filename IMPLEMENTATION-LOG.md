@@ -1275,3 +1275,31 @@ Nothing committed, pushed or deployed.
 | `scripts/check-public.sh` | clean (178 files) |
 
 Nothing committed, pushed or deployed.
+
+## Round M: landing page in-house
+
+**Public texts after the Fable verdict.** Before the move, the public texts were reworked for readers who do not know the service: the landing page (then `pages/`) now opens with what the service is for (storage for small web apps that staff have Claude Code or another AI assistant build, free), puts the builders first ("Ich möchte eine App bauen" / "Ich möchte eine App nutzen"), adds "Was Sie davon haben" and "Die KI sieht Ihre echten Daten nicht" (Claude works with invented data in the sandbox), and moves the details for users into the section `#nutzen` / `#use`. `users.de.md` and `users.en.md` open with the same definition of the service. README explains end-to-end encryption and the sandbox in plain words, says that whoever holds the recovery key can technically decrypt every vault, and moves "How it works", the manual `wds-verify` run and the operator notes under a new "For developers" heading. The privacy sentence is unchanged. The owner approved the result and decided to retire GitHub Pages.
+
+Decision of the owner: GitHub Pages is retired; the service serves its own front page, and the dashboard moves one level down.
+
+- **URL map.** `/datastore/` was the dashboard home and is now the German landing page (public, no login); `/datastore/en` is the English one; `/datastore/landing.css` is its stylesheet. The dashboard home is `/datastore/dashboard` (`/datastore/dashboard/` redirects with 308 and keeps the query). Everything else (login, `/_lpmiddleware/login`, `/scopes/…`, `/operator…`, `/privacy`, docs, export, API) stays. The default login target (`DEFAULT_NEXT`), logout, "my apps" links, the brand link of the dashboard, and the redirect after deleting an app point to `/dashboard`; `safe_next` maps `/datastore/` and `/datastore/en` to the dashboard.
+- **Sources.** `docs/site/landing.de.html`, `landing.en.html`, `landing.css` (the prose of `pages/` unchanged), filled by the placeholder mechanism of `docs.py` (`{{base}}`, `{{repo_url}}`), read on every request. CSP: `default-src 'none'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, no script, no inline style. New in the header: "Anmelden / Zum Dashboard" next to the language link. Fixed in the CSS: the header bar had no horizontal padding (text at the screen edge on a phone).
+- **Removed.** `pages/`, `.github/workflows/pages.yml`, every `uba-psi.github.io` link. README, CLAUDE.md, PLAN.md, PROTOCOL.md, server/README.md, integration.md, llms.txt and operator.md updated.
+- **Tests.** `test_landing.py` (both pages public, CSP, HEAD, links, official sentence, stylesheet, base from the configuration, the dashboard at its new address, trailing-slash redirect, login default, logout); `test_docs.py` covers the landing pages (placeholders, sentence, links); old home URLs fixed in the dashboard tests.
+
+| Suite | Result |
+|---|---|
+| `scripts/test-server.sh` | 568 tests OK (569 after the review) |
+| `scripts/test-client.sh` (SKIP_BROWSER=1) | 149 node tests OK |
+| `scripts/test-tools.sh` | 108 passed |
+| `WDS_BROWSERS=chromium scripts/test-integration.sh` | 58 passed |
+| `scripts/test-examples.sh` | 30 passed |
+| `scripts/check-public.sh` | clean |
+
+**Operator notes.** The reverse proxy must pass every path below `/datastore/` (it already does: prefix not stripped), so `/datastore/en` and `/datastore/landing.css` need no change. Deploy copies `docs/site` with the new files. Bookmarks to `/datastore/` now show the landing page; staff use `/datastore/dashboard`. Nothing committed, pushed or deployed.
+
+**Review of round M.** Checked adversarially: links to the old dashboard home (none left in code, templates, served docs, README, PLAN, tools, examples), redirects after login and logout, `safe_next` (open-redirect cases still map to the dashboard), CSP and security headers on both pages and the stylesheet (HSTS, nosniff, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`), HEAD, `Cache-Control: no-cache`, and that `/` is the same static page for a logged-in person (it reads no cookie and shows no name). Fixed:
+- `/datastore/en/` was a 404; it now redirects to `/datastore/en` (308), like `/datastore/dashboard/`.
+- Old links to the English dashboard home (`/datastore/?lang=en`, from the dashboard's language switch) showed the German landing page; `?lang=en` on `/` now leads to `/en` and `?lang=de` on `/en` to `/` (302).
+- `safe_next` also maps `/datastore/en/` and `/datastore/landing.css` to the dashboard, so no login ends on a stylesheet.
+Rejected: a link from the dashboard back to the landing page (the owner may ask for one in the footer); Accept-Language switching on `/` (two fixed addresses are simpler to link). Tests: one new test in `test_landing.py`, three more `safe_next` cases in `test_dashboard.py`.

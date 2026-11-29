@@ -231,6 +231,8 @@ class RepositoryDocuments(unittest.TestCase):
         self.assertTrue({"integration", "porting", "users.de", "users.en", "operator"} <= set(self.names()))
         self.assertTrue((REPO_DOCS / "llms.txt").is_file())
         self.assertTrue((REPO_DOCS / "export.html").is_file())
+        for name in ("landing.de.html", "landing.en.html", "landing.css"):
+            self.assertTrue((REPO_DOCS / name).is_file(), name)
 
     def test_every_document_renders_without_leftovers(self):
         for name in self.names():
@@ -243,6 +245,10 @@ class RepositoryDocuments(unittest.TestCase):
         llms = self.c.get("/datastore/llms.txt")
         self.assertEqual(llms.status, 200)
         self.assertNotRegex(llms.text, r"\{\{[a-z_]+\}\}")
+        for path in ("/datastore/", "/datastore/en", "/datastore/landing.css"):
+            r = self.c.get(path)
+            self.assertEqual(r.status, 200, path)
+            self.assertNotRegex(r.text, r"\{\{[a-z_]+\}\}", path)
 
     def test_every_document_renders_without_leftovers_with_a_sandbox(self):
         from wds_server.config import SandboxConfig
@@ -264,7 +270,8 @@ class RepositoryDocuments(unittest.TestCase):
 
     def test_links_to_own_documents_resolve(self):
         base = "https://wiai.uni-bamberg.de/datastore"
-        texts = [self.c.get(f"/datastore/docs/{n}.md").text for n in self.names()] + [self.c.get("/datastore/llms.txt").text]
+        texts = ([self.c.get(f"/datastore/docs/{n}.md").text for n in self.names()] + [self.c.get("/datastore/llms.txt").text]
+                 + [self.c.get("/datastore/").text, self.c.get("/datastore/en").text])
         seen = set()
         for text in texts:
             for m in re.finditer(re.escape(base) + r"/(docs/[A-Za-z0-9.-]+|llms\.txt|export/|api/v1)", text):
@@ -305,6 +312,8 @@ class RepositoryDocuments(unittest.TestCase):
         self.assertIn(PRIVACY_DE, llms)
         self.assertIn(PRIVACY_EN, self.c.get("/datastore/docs/users.en.md").text)
         self.assertIn(PRIVACY_DE, self.c.get("/datastore/docs/users.de.md").text)
+        self.assertEqual(self.c.get("/datastore/").text.count(PRIVACY_DE), 1)  # the landing pages, word for word
+        self.assertEqual(self.c.get("/datastore/en").text.count(PRIVACY_EN), 1)
         porting = self.c.get("/datastore/docs/porting.md").text  # a ported app replaces "your data stays on this device": porting.md only points to section 13
         self.assertNotIn(PRIVACY_EN, porting)
         self.assertNotIn(PRIVACY_DE, porting)

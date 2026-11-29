@@ -801,7 +801,7 @@ The alternative that was rejected: last-writer-wins with timestamps and tombston
 
 ## 10. Dashboard
 
-Path `/datastore/` (`/datastore` redirects there), login via login.psi (app `wiai-datastore`, callback
+Dashboard at `/datastore/dashboard` (`/datastore/dashboard/` redirects there; `/datastore/` is the public landing page, §13), login via login.psi (app `wiai-datastore`, callback
 `https://wiai.uni-bamberg.de/datastore/_lpmiddleware/login`). Server-rendered HTML, German by default with an English
 switch, light and dark scheme, no external assets, no inline event handlers (one style and one script element with a
 per-response CSP nonce). Built in `server/wds_server/dashboard.py` (routes and pages), `loginpsi.py` (login.psi protocol),
@@ -823,7 +823,7 @@ per-response CSP nonce). Built in `server/wds_server/dashboard.py` (routes and p
 
 Built as follows:
 
-- Routes under `/datastore/`: `/` (login page or my scopes), `/login` (start), `/_lpmiddleware/login` (callback),
+- Routes under `/datastore/`: `/dashboard` (login page or my scopes; after login the default target), `/login` (start), `/_lpmiddleware/login` (callback),
   `/logout` (POST), `/scopes` (POST, create), `/scopes/{id}` and `/scopes/{id}/audit`, the form posts below a scope
   (`settings`, `join-code`, `admins`, `admins/remove`, `vaults/{v}/delete`, `suspend` and `resume` (operator only),
   `resume`, `delete`), `/operator`, `/operator/audit`, `/operator/block`, `/operator/unblock`, `/privacy`. Forms
@@ -902,10 +902,10 @@ Built as follows:
   maintenance`): purge vaults without records 7 days after creation and deleted vaults after 30 days, history pruning,
   removal of deleted scope rows without vaults, audit entries older than one year, expired sessions, incremental vacuum,
   WAL checkpoint. There is no separate timer.
-- Serves, besides the API: `/datastore/` (dashboard, §10), `/datastore/privacy`, `/datastore/llms.txt`,
+- Serves, besides the API: `/datastore/` (German landing page, no login), `/datastore/en` (English; `/datastore/en/` redirects with `308`, and `?lang=` on either page leads to the other language with `302`, for old links to the dashboard home) and `/datastore/landing.css` (their stylesheet; the pages carry a CSP with `style-src 'self'`, no script), `/datastore/dashboard` (dashboard, §10), `/datastore/privacy`, `/datastore/llms.txt`,
   `/datastore/docs/` (index), `/datastore/docs/<name>` (rendered HTML) and `/datastore/docs/<name>.md` (raw Markdown),
   `/datastore/client/…` (including `/datastore/client/hashes.json`, `no-cache`), `/datastore/export/` and `/datastore/export/wds-export.html`, `/datastore/healthz`; `/datastore`,
-  `/datastore/docs` and `/datastore/export` redirect with `308`. The documentation is read from `docs/site` on every request;
+  `/datastore/docs` and `/datastore/export` redirect with `308`. The documentation and the landing page are read from `docs/site` on every request;
   placeholders such as `{{script_tag}}`, `{{csp}}` and `{{escrow_ids}}` are filled from `client/dist/hashes.json` and the
   configuration, so a deploy is enough to update them. A small built-in Markdown renderer escapes all raw HTML.
 - Response headers set by the app itself: HSTS, `X-Content-Type-Options`, `Referrer-Policy: no-referrer` (dashboard:
@@ -963,9 +963,10 @@ filled in at request time). Their public source is the repository https://github
 - `/datastore/docs/` – index of these pages; `/datastore/export/` – the export and restore tool (§8.3).
 - The privacy notice is not a Markdown page but the server-rendered `/datastore/privacy` (§10).
 - Outside the service (round K): `README.md` for people (problem, solution, approach, getting started, what a migration
-  asks of the developer); `pages/` (`index.html` German, `en.html` English, `style.css`), a static page for end users
-  published by `.github/workflows/pages.yml` at https://uba-psi.github.io/wiai-datastore/ once committed and enabled;
-  `CLAUDE.md` for work on this repository. README and pages carry the author byline (the one form check-public allows).
+  asks of the developer); `CLAUDE.md` for work on this repository. The landing page (`docs/site/landing.de.html`, `landing.en.html`, `landing.css`,
+  served by the service itself at `/datastore/` and `/datastore/en`, placeholders as in the other served files) is the front page for staff who build
+  apps (first) and for the people who use them (section `#nutzen` / `#use`); its header carries "Anmelden / Zum Dashboard" and the language link, its
+  last list links the source code on GitHub for developers. No GitHub Pages site. README and landing page carry the author byline (the one form check-public allows).
 
 ## 14. User processes
 
@@ -1005,7 +1006,7 @@ filled in at request time). Their public source is the repository https://github
   fewer dashboard knobs (limits read-only, no admin self-pause, no slug field, no `wds_expert` cookie, two vault-table columns fewer).
   Round J applied all of them (this document describes the state after it).
 - **Next (round K done):** the fifth clean-room trial ran and its fixes are in; 1.0.0 is frozen. Open for the owner: deploy the
-  frozen build, commit `pages/` and `.github/workflows/pages.yml`, enable Pages (source: GitHub Actions), send the announcement.
+  frozen build (the landing page and the dashboard move with it: front page `/datastore/`, dashboard `/datastore/dashboard`), send the announcement.
 - **The hang of the round G trial is not proven.** One of four runs of the trial's own test timed out in `unlock()` after a reload with an
   empty `data-wds-view`; it was not reproduced. The most plausible cause, in the drive code (now `tools/lib/dialog-internals.mjs`), is fixed (IMPLEMENTATION-LOG, round G).
 - **Deferred from round D:** `wds-verify --role read` (testing an app as a read-only member) and a Claude skill/plugin for the service.

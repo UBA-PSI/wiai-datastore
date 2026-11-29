@@ -271,7 +271,7 @@ def render(ctx: Ctx, title: str, body: str, *, status: int = 200, extra_headers:
     ident = ctx.ident
     nav = []
     if ident:
-        nav.append(f'<a href="{ctx.url("/")}">{t("nav_scopes")}</a>')
+        nav.append(f'<a href="{ctx.url("/dashboard")}">{t("nav_scopes")}</a>')
         if ident.operator:
             nav.append(f'<a href="{ctx.url("/operator")}">{t("nav_operator")}</a>')
         nav.append(f'<span class="muted">{esc(ident.name or ident.username)}</span>')
@@ -282,9 +282,9 @@ def render(ctx: Ctx, title: str, body: str, *, status: int = 200, extra_headers:
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex">
 <title>{esc(title)} – WIAI Datastore</title><link rel="icon" href="data:,">{head_extra}<style nonce="{ctx.nonce}">{CSS}</style></head>
 <body><a class="skip" href="#main">{t("skip")}</a>
-<header class="top"><div class="bar"><a class="brand" href="{ctx.url("/")}">WIAI Datastore</a><nav aria-label="{t("nav_label")}">{"".join(nav)}</nav></div></header>
+<header class="top"><div class="bar"><a class="brand" href="{ctx.url("/dashboard")}">WIAI Datastore</a><nav aria-label="{t("nav_label")}">{"".join(nav)}</nav></div></header>
 <main id="main">{body}</main>
-<footer><a href="{privacy}">{t("privacy")}</a><span>{ctx.lang_links()}</span><span>{t("footer_owner")}</span></footer>
+<footer><a href="{privacy}">{t("privacy")}</a><a href="{esc(BASE + ("/en" if ctx.lang == "en" else "/"))}">{t("home")}</a><span>{ctx.lang_links()}</span><span>{t("footer_owner")}</span></footer>
 <script nonce="{ctx.nonce}">{JS}</script></body></html>"""
     headers = {
         "Content-Security-Policy": (f"default-src 'none'; style-src 'nonce-{ctx.nonce}'; script-src 'nonce-{ctx.nonce}'; "

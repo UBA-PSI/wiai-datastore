@@ -1,6 +1,6 @@
 # Eine App mit WIAI Datastore nutzen
 
-Apps, die auf den WIAI Datastore hinweisen, verarbeiten Ihre Daten nur auf Ihrem Gerät und legen sie **verschlüsselt** auf einem Server der Fakultät ab: Die App verschlüsselt sie, bevor sie gesendet werden. Dadurch erreichen Sie Ihre Daten von mehreren Geräten aus und können eine Vertretung oder ein kleines Team einladen. Diese Seite erklärt, was Sie brauchen, was Sie sicher aufbewahren müssen und wer was sehen kann. [English version]({{base}}/docs/users.en)
+Der WIAI Datastore ist ein Speicherdienst der Fakultät WIAI für kleine Web-Apps, die Beschäftigte der Universität Bamberg für die eigene Arbeit bauen. Eine solche App verarbeitet Ihre Daten auf Ihrem Gerät und legt sie **verschlüsselt** auf dem Server der Fakultät ab: Die App verschlüsselt sie, bevor sie gesendet werden. Dadurch erreichen Sie Ihre Daten von mehreren Geräten aus und können eine Vertretung oder ein kleines Team einladen. Diese Seite erklärt, was Sie brauchen, was Sie sicher aufbewahren müssen und wer was sehen kann. [English version]({{base}}/docs/users.en)
 
 ## Was Sie brauchen
 

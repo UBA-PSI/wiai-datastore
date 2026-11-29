@@ -49,7 +49,7 @@ def split_default_and_expert(page: str):
 class DefaultCreateForm(DashCase):
     def test_standard_variant_needs_name_and_contact_only(self):
         a = self.staff(lang_header="en")
-        home = a.get("/").text
+        home = a.get("/dashboard").text
         values = form_defaults(home, "/scopes")
         self.assertEqual(set(values) - {"csrf"}, {"name", "contact_email", "description"})
         self.assertEqual(values["contact_email"], "alice@uni-bamberg.de")   # prefilled with the person's own address
@@ -65,7 +65,7 @@ class DefaultCreateForm(DashCase):
         self.assertEqual(limits["max_vaults"], self.env.config.limit_defaults["max_vaults"])   # the server defaults, nothing stored
 
     def test_there_is_nothing_to_choose_but_the_three_answers(self):
-        home = self.staff().get("/").text
+        home = self.staff().get("/dashboard").text
         for gone in ('id="c_slug"', 'id="c_enroll"', 'id="c_hibp"', 'id="create-more"', 'name="slug"', 'name="enrollment"', 'name="hibp"'):
             self.assertNotIn(gone, home, gone)
         for field in ('id="c_name"', 'id="c_mail"', 'id="c_desc"'):
@@ -73,13 +73,13 @@ class DefaultCreateForm(DashCase):
 
     def test_defaults_sentence_names_the_values(self):
         a = self.staff()
-        text = htmllib.unescape(re.sub(r"<[^>]+>", "", a.get("/").text))
+        text = htmllib.unescape(re.sub(r"<[^>]+>", "", a.get("/dashboard").text))
         self.assertIn("Neue Apps: Tresore werden mit dem Beitrittscode angelegt (ein Code, den Sie an Ihre Nutzenden weitergeben;", text)   # the terms are explained where they first appear
         self.assertIn("Kennwörter (Passphrasen), die aus bekannten Datenlecks stammen, werden abgelehnt.", text)
         self.assertNotIn("Pwned", text)                                    # one rule for every app: nothing to switch, nothing to explain here
         self.assertIn("Jede Person bekommt einen Tresor mit 200 MB Speicher. Einzelne Dateien dürfen bis 10 MB groß sein, von jedem Eintrag bleiben 10 frühere Versionen erhalten. Höchstens 50 Tresore (eingeladene Personen brauchen keinen eigenen).", text)
         self.assertIn("Brauchen Sie mehr, wenden Sie sich später an den Betrieb.", text)
-        en = htmllib.unescape(re.sub(r"<[^>]+>", "", a.get("/?lang=en").text))
+        en = htmllib.unescape(re.sub(r"<[^>]+>", "", a.get("/dashboard?lang=en").text))
         self.assertIn("New apps: vaults are created with the join code (a code that you give to your users;", en)
         self.assertIn("a vault with 200 MB of storage. Single files may be up to 10 MB; 10 earlier versions of every entry are kept.", en)
 
@@ -415,14 +415,14 @@ class LayLanguage(DashCase):
         self.scope = self.make_scope(self.a, name="Demo")
 
     def test_home_says_what_an_app_and_a_vault_are_before_the_form(self):
-        home = htmllib.unescape(self.a.get("/").text)
+        home = htmllib.unescape(self.a.get("/dashboard").text)
         text = re.sub(r"<[^>]+>", "", home)
         self.assertLess(home.index('id="home-intro"'), home.index("Neue App anlegen"))
         self.assertIn("Eine App ist ein kleines Programm im Browser", text)
         self.assertIn("einen eigenen Tresor: einen verschlüsselten Speicherplatz", text)
         self.assertIn("App-ID: die Kennung der App beim Datastore", text)    # the column the list shows
         self.assertNotIn("Fassungen", text)
-        en = re.sub(r"<[^>]+>", "", htmllib.unescape(self.a.get("/?lang=en").text))
+        en = re.sub(r"<[^>]+>", "", htmllib.unescape(self.a.get("/dashboard?lang=en").text))
         self.assertIn("An app is a small program in the browser", en)
         self.assertIn("a vault of their own for this: an encrypted storage space", en)
 

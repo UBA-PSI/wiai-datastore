@@ -134,7 +134,7 @@ wiai-datastore-deploy                  # the operator's deployment script (not i
   2. Release 1.1.0 (`node client/build.mjs --freeze`), deploy it and remove the pin: the documents, the dashboard snippet and the export page switch to 1.1.0 and the page offers the restore. 3. Announce after that. 1.0.0 stays in `client/dist`; apps that embed it keep working and benefit without any change.
   A downloaded `wds-export.html` embeds the library hash of the day it was downloaded; a copy saved with 1.0.0 still exports.
 - The documentation and the export page read `docs/site` on every request and take the script tag and its hash from `client/dist/hashes.json`; a deploy is enough.
-- After each deploy: open `{{base}}/`, `{{base}}/docs/integration` and `{{base}}/export/`, check the library hash on integration against `client/dist/hashes.json`.
+- After each deploy: open `{{base}}/` (landing page), `{{base}}/dashboard`, `{{base}}/docs/integration` and `{{base}}/export/`, check the library hash on integration against `client/dist/hashes.json`.
 
 ## 7. Backups and restore
 

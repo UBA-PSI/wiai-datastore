@@ -1,14 +1,15 @@
-"""Documentation served by the app: /datastore/llms.txt, /datastore/docs/<name>[.md] and /datastore/export/.
+"""Pages served by the app from the docs directory: the landing page (/datastore/ German, /datastore/en English, with
+/datastore/landing.css), /datastore/llms.txt, /datastore/docs/<name>[.md] and /datastore/export/.
 
 The sources are plain files in the docs directory (config [server] docs_dir, default <app>/docs/site next to the server
-package): *.md, llms.txt and export.html. Nothing is built. At request time the placeholders below are replaced, so the
+package): *.md, llms.txt, export.html, landing.de.html, landing.en.html and landing.css. Nothing is built. At request time the placeholders below are replaced, so the
 script tag with its Subresource Integrity hash always names the library that is deployed next to the server:
 
     {{script_tag}}   the complete <script> tag for the newest library (with SRI, crossorigin and the onerror fallback)
     {{version}}      library version, e.g. 1.0.0
     {{sri}}          sha384-... hash of that file
     {{library_url}}  absolute URL of the file
-    {{base}}         public base URL of the service (config public_base), no trailing slash
+    {{base}}         public base URL of the service (config public_base), no trailing slash; the landing page is {{base}}/, the dashboard {{base}}/dashboard
     {{api_url}}      {{base}}/api/v1
     {{csp}}          the content security policy that works for apps (see csp_policy)
     {{escrow_ids}}   key IDs of the pinned escrow sets (current, spare), comma separated
@@ -48,6 +49,9 @@ TEXT_HEADERS = {"Cache-Control": "no-cache"}
 # Documentation pages load nothing and run nothing.
 DOC_CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; "
            "frame-ancestors 'none'")
+# The landing page loads its own stylesheet from the same origin and nothing else; no script.
+LANDING_CSP = ("default-src 'none'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; "
+               "frame-ancestors 'none'")
 
 
 def csp_policy(base: str) -> str:
@@ -481,12 +485,53 @@ async def export_download(request):
                         headers={**TEXT_HEADERS, "Content-Disposition": 'attachment; filename="wds-export.html"'})
 
 
+async def landing_page(request, name: str):
+    svc = svc_of(request)
+    text = await svc.run(_read_text, svc.docs_dir / name)
+    if text is None:
+        raise not_found("No such document.")
+    return HTMLResponse(fill(text, await svc.run(placeholders, svc)),
+                        headers={**TEXT_HEADERS, "Content-Security-Policy": LANDING_CSP, "X-Frame-Options": "DENY"})
+
+
+def _other_language(request, own: str, other_path: str):
+    """?lang= on a landing page (old links to the dashboard home carried it) leads to the page in that language."""
+    lang = request.query_params.get("lang")
+    if lang in ("de", "en") and lang != own:
+        return RedirectResponse(other_path, status_code=302)
+    return None
+
+
+async def landing_de(request):
+    return _other_language(request, "de", "/datastore/en") or await landing_page(request, "landing.de.html")
+
+
+async def landing_en(request):
+    return _other_language(request, "en", "/datastore/") or await landing_page(request, "landing.en.html")
+
+
+async def redirect_no_slash(request):
+    return RedirectResponse(request.url.path.rstrip("/"), status_code=308)
+
+
+async def landing_css(request):
+    svc = svc_of(request)
+    text = await svc.run(_read_text, svc.docs_dir / "landing.css")
+    if text is None:
+        raise not_found("No such document.")
+    return Response(text, media_type=None, headers={**TEXT_HEADERS, "Content-Type": "text/css; charset=utf-8"})
+
+
 async def redirect_to(request):
     return RedirectResponse(request.url.path + "/", status_code=308)
 
 
 def routes():
     return [
+        endpoint("/datastore/", GET=landing_de),
+        endpoint("/datastore/en", GET=landing_en),
+        endpoint("/datastore/en/", GET=redirect_no_slash),
+        endpoint("/datastore/landing.css", GET=landing_css),
         endpoint("/datastore/llms.txt", GET=llms_txt),
         endpoint("/datastore/docs", GET=redirect_to),
         endpoint("/datastore/docs/", GET=doc_index),

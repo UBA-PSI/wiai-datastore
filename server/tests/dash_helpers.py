@@ -93,7 +93,7 @@ class DashCase(unittest.TestCase):
     def browser(self, **kw):
         return Browser(self.env, **kw)
 
-    def login_token(self, nonce, username="alice", email="alice@uni-bamberg.de", next_path="/datastore/", matriculation=None,
+    def login_token(self, nonce, username="alice", email="alice@uni-bamberg.de", next_path="/datastore/dashboard", matriculation=None,
                     first="Alice", last="Example", box=None):
         data = {"username": username, "first_name": first, "last_name": last, "email": email, "session_key": nonce,
                 "next": next_path}
@@ -115,7 +115,7 @@ class DashCase(unittest.TestCase):
         r = b.get("/_lpmiddleware/login?token=" + urllib.parse.quote(token))
         b.login_cookies = list(b.raw_cookies)
         if r.status == 200:
-            b.get("/")  # picks up the CSRF token
+            b.get("/dashboard")  # picks up the CSRF token
         return r
 
     def staff(self, username="alice", **kw):

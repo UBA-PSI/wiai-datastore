@@ -74,7 +74,7 @@ class PublicEndpoints(ServerTestCase):
         r = self.c.get("/datastore")
         self.assertEqual(r.status, 308)
         self.assertEqual(r.headers["location"], "/datastore/")
-        r = self.c.get("/datastore/")
+        r = self.c.get("/datastore/")  # the landing page; its content is tested in test_landing.py
         self.assertEqual(r.status, 200)
         self.assertIn("text/html", r.headers["content-type"])
         self.assertEqual(r.headers["x-content-type-options"], "nosniff")

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WIAI Datastore: encrypted storage for apps you build yourself</title>
+<meta name="description" content="The WIAI Datastore is a free storage service of the WIAI faculty for the data of small web apps that staff of the University of Bamberg build with Claude Code for their own work. The data is kept encrypted on the faculty’s server, available on several devices and backed up.">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="{{base}}/landing.css">
+<link rel="alternate" hreflang="de" href="{{base}}/">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="{{base}}/en">WIAI Datastore<small>University of Bamberg, WIAI faculty</small></a>
+    <nav class="tools" aria-label="Page header">
+      <a class="lang" href="{{base}}/" hreflang="de" lang="de">Deutsch</a>
+      <a class="login" href="{{base}}/dashboard?lang=en">Sign in / Go to dashboard</a>
+    </nav>
+  </div>
+</header>
+<main id="content" class="wrap">
+  <h1>Encrypted storage for apps you build with AI</h1>
+  <p class="lead">The WIAI Datastore keeps the data of small web apps that staff of the University of Bamberg have Claude Code or another AI assistant build for their own work, such as a grade overview or a time log. The app encrypts the data on your device and stores it on the WIAI faculty’s server. The server cannot read the content. You then have your data on several devices, it is backed up, and you can share it with a stand-in or a small team. The service is free.</p>
+  <div class="actions">
+    <a class="button" href="#build">I want to build an app</a>
+    <a class="button secondary" href="#use">I want to use an app</a>
+    <a class="button secondary" href="{{base}}/dashboard?lang=en">Sign in</a>
+  </div>
+
+  <h2 id="benefits">What you get</h2>
+  <p>With Claude Code you get an app for a process of your own, with exactly the inputs, checks and overviews you need, instead of an Excel sheet. Without the datastore, the data of such an app stays in the one browser it runs in. With the datastore:</p>
+  <ul class="points">
+    <li>You open the same data on your office computer and on your laptop.</li>
+    <li>The server keeps earlier versions of each entry and, for 30 days, the state at the end of each day. You can put your data back to one of those days.</li>
+    <li>You give a stand-in or a small team access and revoke it when it is no longer needed.</li>
+  </ul>
+
+  <h2 id="ai">The AI does not see your real data</h2>
+  <p>Claude builds and tests the app with invented test data in a test area of the service. Claude does not get to see your real data unless you paste it, or a file exported from the app, into the conversation yourself. The finished app works with the real data on your own device. That is why it suits personal or confidential data too.</p>
+
+  <h2 id="fits">What fits and what does not</h2>
+  <p><strong>Fits:</strong></p>
+  <ul>
+    <li>Your own data, on several devices.</li>
+    <li>A stand-in who works with you for a while.</li>
+    <li>A small team with shared data. The app never overwrites anything unnoticed: when two people changed the same entry, it asks. Claude can build the app so that changes are merged where possible.</li>
+    <li>Several people who use the same app with separate data.</li>
+  </ul>
+  <p><strong>Does not fit:</strong></p>
+  <ul>
+    <li>Apps that collect the data of many people in one place: surveys, sign-up lists, votes, student submissions.</li>
+    <li>Anything the server would have to do itself: sending e-mails, scheduled jobs, public pages, searching across the data of several people.</li>
+  </ul>
+
+  <h2 id="build">Build an app</h2>
+  <p>You need a staff ID of the University of Bamberg and Claude Code or another AI assistant. You do not need a server of your own.</p>
+  <ol>
+    <li>Open the <a href="{{base}}/dashboard?lang=en">dashboard</a>, sign in with your university ID and create a new app.</li>
+    <li>Copy the “Text für Claude” (text for Claude) from the dashboard into your conversation with Claude Code.</li>
+    <li>Claude builds the app, or ports your existing one, and tests it.</li>
+    <li>Give the join code from the dashboard to the people who should use the app, with a link to the part <a href="#use">Use an app</a> of this page.</li>
+  </ol>
+  <p>With the join code, each person who uses the app creates a vault once: their encrypted storage space in the app. A vault holds 200 MB, and an app can have up to 50 vaults. If you need more, ask the operator of the service.</p>
+  <p>If your app kept its data only in the browser so far, the new version takes that data over. Tell your users to open the new version the way they opened the old one: the same file in the same place, or the same web address. Otherwise the new version does not find the old data.</p>
+
+  <h2 id="use">Use an app</h2>
+  <p>Someone has built an app that keeps its data in the WIAI Datastore and sent you this page. Your data is kept there in a vault, your encrypted storage space in the app. You need three things:</p>
+  <ol class="needs">
+    <li><strong>A join code</strong> You get it from the person who built the app, and you need it once, to create your vault. If someone invites you into their vault, you get an invite code instead.</li>
+    <li><strong>A passphrase of your own</strong> At least 12 characters. Four or more unrelated words work well (“purple elephant marching slowly”). The app rejects very common passphrases and passphrases that appear in known data breaches.</li>
+    <li><strong>Your access sheet</strong> The app shows it as soon as your vault exists. It holds your access ID, which you sign in with on a new device, and your emergency code for a forgotten passphrase. Print it and keep it apart from your computer.</li>
+  </ol>
+  <p class="note"><strong>Nobody can reset your passphrase.</strong> The server does not know it. If you forget it, the faculty restores your access with the emergency code. Without the emergency code your data cannot be recovered. If you were invited into someone else’s vault, the person who created it invites you again.</p>
+  <ul class="points">
+    <li><strong>New device.</strong> Open the app and enter your access ID and passphrase. You see the same data as on your other devices.</li>
+    <li><strong>Sharing.</strong> Whoever created a vault can invite a stand-in or a team in the app under <strong>Vault</strong> and revoke the access later.</li>
+    <li><strong>Changes at the same time.</strong> The app asks before it overwrites anything.</li>
+    <li><strong>An earlier day.</strong> Whoever created a vault can put it back to the state of one of the last 30 days on the <a href="{{base}}/export/">export and restore</a> page.</li>
+    <li><strong>Export.</strong> In the app under <strong>Vault</strong> › <strong>Export everything</strong> you download the data of your vault as a ZIP file. Downloaded files are not encrypted.</li>
+  </ul>
+  <p>Everything else, including recovery step by step, is in the <a href="{{base}}/docs/users.en">full guide</a>.</p>
+
+  <h2 id="privacy">What the faculty can see</h2>
+  <p class="quote">Data is end-to-end encrypted; the faculty holds a recovery key for emergencies.</p>
+  <p>End-to-end encrypted means: the app encrypts the data on your device before it sends it to the server.</p>
+  <ul>
+    <li>The server stores only encrypted data. It does not see names, texts or files in your vault.</li>
+    <li>It sees which app you use, how many entries you have and how large they are, when data is saved and read, how many people have access and, for technical reasons, IP addresses. The only people it knows by name are the staff who create and manage an app in the dashboard. A person using an app is, to the server, a vault without a name.</li>
+    <li>For emergencies the faculty holds a recovery key. Whoever holds it can technically decrypt every vault. It is used only in the recovery procedure with the emergency code, and every use is logged.</li>
+    <li>The app itself sees your data while it runs. Use only apps you trust.</li>
+  </ul>
+  <p>The details, including how your passphrase is checked against data breaches, are in the <a href="{{base}}/privacy?lang=en">privacy information</a>.</p>
+  <h2 id="more">Read more</h2>
+  <ul class="links">
+    <li><a href="{{base}}/dashboard?lang=en">Dashboard</a> for staff: create and manage apps</li>
+    <li><a href="{{base}}/docs/users.en">Full guide for users</a>, with recovery and taking over old data</li>
+    <li><a href="{{base}}/export/">Export and restore</a>: the data of a vault, decrypted, as a ZIP file; for the person who created the vault also going back to an earlier day</li>
+    <li><a href="{{base}}/privacy?lang=en">Privacy information</a></li>
+    <li><a href="{{base}}/llms.txt">Documentation for Claude</a></li>
+    <li><a href="{{repo_url}}">Source code on GitHub</a> (MIT licence)</li>
+  </ul>
+</main>
+<footer>
+  <div class="wrap">
+    <p>WIAI Datastore by <a href="https://psi.uni-bamberg.de/">Dominik Herrmann</a>, <a href="https://www.uni-bamberg.de/wiai/">Faculty of Information Systems and Applied Computer Sciences (WIAI)</a>, University of Bamberg.</p>
+    <p>Controller and contact: <a href="{{base}}/privacy?lang=en">privacy information</a> · <a href="https://www.uni-bamberg.de/impressum/">legal notice</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

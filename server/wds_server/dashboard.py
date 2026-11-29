@@ -39,7 +39,7 @@ log = logging.getLogger("wds_server")
 SESSION_COOKIE = "__Host-wds_session"
 NONCE_COOKIE = "__Host-wds_login"
 PRE_COOKIE = "__Host-wds_pre"  # dev login only: binds the form token to the browser
-DEFAULT_NEXT = BASE + "/"
+DEFAULT_NEXT = BASE + "/dashboard"  # the dashboard home; BASE + "/" is the public landing page
 FORM_LIMIT = 65536
 
 
@@ -78,7 +78,7 @@ def safe_next(value) -> str:
         return DEFAULT_NEXT
     path = parts.path
     decoded = urllib.parse.unquote(path)
-    if path == BASE:
+    if path in (BASE, BASE + "/", BASE + "/en", BASE + "/en/", BASE + "/landing.css"):  # the landing page is no target after login
         return DEFAULT_NEXT
     if (not path.startswith(BASE + "/") or "//" in path or "//" in decoded or "\\" in decoded
             or ".." in decoded.split("/") or not decoded.isprintable()):
@@ -156,7 +156,7 @@ class Dashboard:
 
     def error_page(self, ctx: Ctx, status: int, message_html: str) -> Response:
         t = ctx.t
-        again = (f'<p><a class="btn" href="{ctx.url("/")}">{t("back_home")}</a></p>')
+        again = (f'<p><a class="btn" href="{ctx.url("/dashboard")}">{t("back_home")}</a></p>')
         return render(ctx, t("error_title"), f'<h1>{t("error_title")}</h1><div class="error" role="alert">{message_html}</div>{again}',
                       status=status)
 
@@ -311,7 +311,7 @@ class Dashboard:
     async def logout(self, request, ctx: Ctx, form) -> Response:
         if ctx.ident:
             await self.svc.run(self._end_session, ctx.ident.token_hash)
-        return with_cookies(RedirectResponse(ctx.href("/"), status_code=303),
+        return with_cookies(RedirectResponse(ctx.href("/dashboard"), status_code=303),
                             cookie_header(SESSION_COOKIE, "", max_age=0))
 
     def _end_session(self, token_hash):
@@ -492,7 +492,7 @@ class Dashboard:
         is_sb = self.svc.is_sandbox(sid)
         suspended = row["status"] == "suspended"
         title = esc(row["name"]) + (f' <span class="small">{self.status_badge(ctx, row)}</span>' if suspended else "")
-        p = [f'<p><a href="{ctx.url("/")}">&larr; {t("my_scopes")}</a></p><h1>{title}</h1>']
+        p = [f'<p><a href="{ctx.url("/dashboard")}">&larr; {t("my_scopes")}</a></p><h1>{title}</h1>']
         if notice in NOTICES:
             p.append(f'<div class="notice" role="status">{t("notice_" + notice)}</div>')
         if top_error:
@@ -884,7 +884,7 @@ class Dashboard:
             if form.get("confirm", "").strip() != row["scope_id"]:
                 raise DashError(400, "err_confirm")
             delete_scope(self.svc, conn, row["scope_id"], actor_of(ctx, role == "operator"))
-            return self.redirect(ctx, "/", None)
+            return self.redirect(ctx, "/dashboard", None)
 
         return await self.action(request, ctx, request.path_params["scope"], fn, "", operator_ok=True, field="danger", form=form)
 
@@ -1033,13 +1033,17 @@ class Dashboard:
     async def privacy(self, request, ctx: Ctx) -> Response:
         return privacy_page(ctx, self.cfg)
 
+    async def home_slash(self, request, ctx: Ctx) -> Response:
+        """/dashboard/ is the same page as /dashboard: one address, the query string (language, notice) is kept."""
+        return RedirectResponse(BASE + "/dashboard" + ("?" + request.url.query if request.url.query else ""), status_code=308)
+
     # -- routes ----------------------------------------------------------------------------------------------------------
 
     def routes(self) -> list[Route]:
         r = self.route
         scope = BASE + "/scopes/{scope}"
         gets = [
-            (BASE + "/", self.home), (BASE + "/login", self.login_start), (BASE + "/_lpmiddleware/login", self.login_callback),
+            (BASE + "/dashboard", self.home), (BASE + "/dashboard/", self.home_slash), (BASE + "/login", self.login_start), (BASE + "/_lpmiddleware/login", self.login_callback),
             (BASE + "/privacy", self.privacy), (scope, self.scope_page), (scope + "/audit", self.audit_page),
             (BASE + "/operator", self.operator_page), (BASE + "/operator/audit", self.operator_audit),
         ]

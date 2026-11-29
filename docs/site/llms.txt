@@ -31,7 +31,7 @@ You are probably the Claude of a developer who wants an app to keep its data her
 - {{base}}/docs/integration.md and {{base}}/docs/porting.md - the developer guides for you (HTML at the same address without .md)
 - {{base}}/docs/users.en.md and {{base}}/docs/users.de.md - for the people who use the app; {{base}}/docs/operator.md - for the operator of the service
 - {{base}}/export/ - standalone tool to export and restore: it unlocks a vault, downloads everything, decrypted, as a ZIP, and lets the owner put the whole vault back to the end of one of the last 30 days
-- {{base}}/ - dashboard for faculty staff: register a scope, get the scope ID, the join code and one text for you, which is also the section for the app's CLAUDE.md and AGENTS.md
+- {{base}}/dashboard - dashboard for faculty staff: register a scope, get the scope ID, the join code and one text for you, which is also the section for the app's CLAUDE.md and AGENTS.md
 - {{api_url}} - HTTP API of the library (app code never calls it; wire format: PROTOCOL.md in the repository)
 
 ## Facts to quote correctly

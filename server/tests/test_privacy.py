@@ -163,10 +163,10 @@ class Privacy(DashCase):
     def test_footer_links_the_privacy_page_on_every_page(self):
         a = self.staff()
         scope = self.make_scope(a)
-        for page in ("/", f"/scopes/{scope}", f"/scopes/{scope}/audit"):
+        for page in ("/dashboard", f"/scopes/{scope}", f"/scopes/{scope}/audit"):
             self.assertIn('<footer><a href="/datastore/privacy">', a.get(page).text, page)
-        self.assertIn('<footer><a href="/datastore/privacy">', self.browser().get("/").text)
-        self.assertIn('<footer><a href="/datastore/privacy?lang=en">', self.browser().get("/?lang=en").text)
+        self.assertIn('<footer><a href="/datastore/privacy">', self.browser().get("/dashboard").text)
+        self.assertIn('<footer><a href="/datastore/privacy?lang=en">', self.browser().get("/dashboard?lang=en").text)
 
     def test_privacy_is_not_cacheable_forever(self):
         self.assertEqual(self.browser().get("/privacy").headers["cache-control"], "no-cache")
@@ -174,7 +174,7 @@ class Privacy(DashCase):
 
 class Language(DashCase):
     def test_default_is_german(self):
-        r = self.browser().get("/")
+        r = self.browser().get("/dashboard")
         self.assertIn('<html lang="de">', r.text)
         self.assertIn("Anmeldung", r.text)
 
@@ -182,13 +182,13 @@ class Language(DashCase):
         for header, expected in (("en", "en"), ("en-US,en;q=0.9,de;q=0.8", "en"), ("de-DE,de;q=0.9,en;q=0.8", "de"),
                                  ("fr,en;q=0.5", "en"), ("fr", "de"), ("en;q=0.2,de;q=0.9", "de"), ("*", "de"), ("garbage;;q=x", "de"),
                                  ("en;q=0, de", "de")):
-            r = self.browser().get("/", headers={"Accept-Language": header})
+            r = self.browser().get("/dashboard", headers={"Accept-Language": header})
             self.assertIn(f'<html lang="{expected}">', r.text, header)
 
     def test_query_parameter_wins_over_header(self):
-        r = self.browser().get("/?lang=de", headers={"Accept-Language": "en"})
+        r = self.browser().get("/dashboard?lang=de", headers={"Accept-Language": "en"})
         self.assertIn('<html lang="de">', r.text)
-        r = self.browser().get("/?lang=en", headers={"Accept-Language": "de"})
+        r = self.browser().get("/dashboard?lang=en", headers={"Accept-Language": "de"})
         self.assertIn('<html lang="en">', r.text)
         self.assertIn("Sign in with your university ID", r.text)
 
@@ -197,7 +197,7 @@ class Language(DashCase):
         scope = self.make_scope(a)
         html = a.get(f"/scopes/{scope}?lang=en").text
         self.assertIn(f'action="/datastore/scopes/{scope}/settings?lang=en"', html)
-        self.assertIn('href="/datastore/?lang=en"', html)
+        self.assertIn('href="/datastore/dashboard?lang=en"', html)
         r = a.post(f"/scopes/{scope}/settings?lang=en", {"name": "X", "contact_email": "x@uni-bamberg.de"})
         self.assertEqual(r.status, 303)
         self.assertIn("lang=en", r.headers["location"])
@@ -206,20 +206,20 @@ class Language(DashCase):
         # without an explicit choice the links stay clean
         plain = a.get(f"/scopes/{scope}").text
         self.assertIn(f'action="/datastore/scopes/{scope}/settings"', plain)
-        self.assertIn('<a class="brand" href="/datastore/">', plain)
+        self.assertIn('<a class="brand" href="/datastore/dashboard">', plain)
 
     def test_language_switch_links(self):
-        html = self.browser().get("/?lang=en").text
-        self.assertIn('hreflang="de" href="/datastore/?lang=de"', html)
+        html = self.browser().get("/dashboard?lang=en").text
+        self.assertIn('hreflang="de" href="/datastore/dashboard?lang=de"', html)
         self.assertIn("<strong>English</strong>", html)
-        html = self.browser().get("/").text
-        self.assertIn('hreflang="en" href="/datastore/?lang=en"', html)
+        html = self.browser().get("/dashboard").text
+        self.assertIn('hreflang="en" href="/datastore/dashboard?lang=en"', html)
 
     def test_dashboard_pages_exist_in_both_languages(self):
         a = self.staff()
         scope = self.make_scope(a)
         op = self.operator()
-        pages = [(a, "/"), (a, f"/scopes/{scope}"), (a, f"/scopes/{scope}/audit"), (op, "/operator"), (op, "/operator/audit")]
+        pages = [(a, "/dashboard"), (a, f"/scopes/{scope}"), (a, f"/scopes/{scope}/audit"), (op, "/operator"), (op, "/operator/audit")]
         for who, page in pages:
             de = who.get(page + "?lang=de").text
             en = who.get(page + "?lang=en").text

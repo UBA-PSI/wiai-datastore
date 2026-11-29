@@ -44,7 +44,7 @@ class LoginPsi(DashCase):
         self.assertEqual(set(p.strip() for p in session[0].split(";")[1:]), {"Path=/", "Secure", "HttpOnly", "SameSite=Strict"})
         self.assertNotIn("Domain", session[0])
         self.assertNotIn("__Host-wds_login", b.cookies)  # nonce cleared
-        home = b.get("/")
+        home = b.get("/dashboard")
         self.assertEqual(home.status, 200)
         self.assertIn("Alice Example", home.text)
         # only the hash of the cookie is stored
@@ -104,21 +104,24 @@ class LoginPsi(DashCase):
         self.assertEqual(self.env.sql("SELECT COUNT(*) FROM sessions")[0][0], 0)
 
     def test_next_is_validated(self):
-        for nxt, expected in (("/datastore/scopes/abc", "/datastore/scopes/abc"), ("https://evil.example/", "/datastore/"),
-                              ("//evil.example/datastore/", "/datastore/"), ("/other/", "/datastore/"),
-                              ("/datastore/../etc", "/datastore/"), ("/datastore/%2e%2e/x", "/datastore/"),
-                              ("/datastore//evil", "/datastore/"), ("/datastore\\evil", "/datastore/"),
-                              ("/datastore/_lpmiddleware/login", "/datastore/"), ("/datastore/api/v1/x", "/datastore/"),
-                              ("javascript:alert(1)", "/datastore/"), ("/datastore", "/datastore/"), ("", "/datastore/"),
-                              (None, "/datastore/"), ("/datastore/x\n", "/datastore/"), ("/datastoreX/", "/datastore/")):
+        DEF = "/datastore/dashboard"
+        for nxt, expected in (("/datastore/scopes/abc", "/datastore/scopes/abc"), ("/datastore/dashboard", DEF),
+                              ("https://evil.example/", DEF), ("//evil.example/datastore/", DEF), ("/other/", DEF),
+                              ("/datastore/../etc", DEF), ("/datastore/%2e%2e/x", DEF),
+                              ("/datastore//evil", DEF), ("/datastore\\evil", DEF),
+                              ("/datastore/_lpmiddleware/login", DEF), ("/datastore/api/v1/x", DEF),
+                              ("javascript:alert(1)", DEF), ("/datastore", DEF), ("", DEF),
+                              ("/datastore/", DEF), ("/datastore/en", DEF), ("/datastore/en/", DEF), ("/datastore/?lang=en", DEF),
+                              ("/datastore/landing.css", DEF),  # the landing page is not a target after login
+                              (None, DEF), ("/datastore/x\n", DEF), ("/datastoreX/", DEF)):
             self.assertEqual(safe_next(nxt), expected, nxt)
         b = self.browser()
         _, sent = self.start_login(b, "https://evil.example/")
-        self.assertEqual(sent["next"], "/datastore/")
+        self.assertEqual(sent["next"], "/datastore/dashboard")
         r = self.browser()
         token = urllib.parse.quote(self.login_token(self.start_login(r)[1]["session_key"], next_path="https://evil.example/x"))
         resp = r.get("/_lpmiddleware/login?token=" + token)
-        self.assertIn('url=/datastore/"', resp.text)
+        self.assertIn('url=/datastore/dashboard"', resp.text)
         self.assertNotIn("evil", resp.text)
 
     def test_unreadable_key_file_means_no_login(self):
@@ -137,16 +140,16 @@ class NotConfigured(DashCase):
 
     def test_dashboard_says_login_not_configured(self):
         b = self.browser(lang_header="en")
-        r = b.get("/")
+        r = b.get("/dashboard")
         self.assertEqual(r.status, 200)
         self.assertIn("Login is not configured", r.text)
         self.assertEqual(b.get("/login").status, 503)
         self.assertEqual(b.get("/_lpmiddleware/login?token=x").status, 503)
-        self.assertEqual(self.browser().get("/", headers={"Accept-Language": "de"}).text.count("Login nicht konfiguriert"), 1)
+        self.assertEqual(self.browser().get("/dashboard", headers={"Accept-Language": "de"}).text.count("Login nicht konfiguriert"), 1)
 
     def test_dev_login_is_off_by_default(self):
         b = self.browser()
-        self.assertNotIn("_dev_login", b.get("/").text)
+        self.assertNotIn("_dev_login", b.get("/dashboard").text)
         r = b.post("/_dev_login", {"username": "alice", "email": "alice@uni-bamberg.de"})
         self.assertEqual(r.status, 404)
 
@@ -156,7 +159,7 @@ class DevLogin(DashCase):
     config = {"dev_login": True}
 
     def dev(self, b, **fields):
-        page = b.get("/")
+        page = b.get("/dashboard")
         self.assertIn("/datastore/_dev_login", page.text)
         pre = re.search(r'name="pre" value="([^"]+)"', page.text).group(1)
         form = {"pre": pre, "username": "alice", "email": "alice@uni-bamberg.de", "name": "Dev Alice"}
@@ -167,14 +170,14 @@ class DevLogin(DashCase):
         b = self.browser()
         r = self.dev(b)
         self.assertEqual(r.status, 303, r)
-        self.assertEqual(b.get("/").status, 200)
-        self.assertIn("Dev Alice", b.get("/").text)
+        self.assertEqual(b.get("/dashboard").status, 200)
+        self.assertIn("Dev Alice", b.get("/dashboard").text)
         s = self.browser()
         self.assertEqual(self.dev(s, username="stu", email="x@stud.uni-bamberg.de", matriculation_number="12").status, 403)
 
     def test_dev_login_needs_the_form_token(self):
         b = self.browser()
-        b.get("/")
+        b.get("/dashboard")
         r = b.post("/_dev_login", {"pre": "wrong", "username": "alice", "email": "alice@uni-bamberg.de"}, csrf=False)
         self.assertEqual(r.status, 403)
         r = self.browser().post("/_dev_login", {"username": "alice", "email": "alice@uni-bamberg.de"}, csrf=False)
@@ -207,7 +210,7 @@ class Rules(DashCase):
         self.assertEqual(other.get("/operator/audit").status, 403)
         self.assertEqual(other.get(f"/scopes/{scope}").status, 404)
         self.assertEqual(other.get(f"/scopes/{scope}/audit").status, 404)
-        self.assertNotIn(scope, other.get("/").text)
+        self.assertNotIn(scope, other.get("/dashboard").text)
 
     def test_operator_by_username_or_email(self):
         self.env.close()
@@ -222,7 +225,7 @@ class Rules(DashCase):
         b = self.browser()
         self.login(b, "nobody", "nobody@uni-bamberg.de")
         self.assertEqual(b.get("/operator").status, 403)
-        self.assertNotIn("/datastore/operator", b.get("/").text.replace("/datastore/operator/", ""))
+        self.assertNotIn("/datastore/operator", b.get("/dashboard").text.replace("/datastore/operator/", ""))
 
     def test_operator_may_use_dashboard_without_staff_mail(self):
         b = self.browser()
@@ -236,17 +239,17 @@ class Rules(DashCase):
         self.assertEqual(r.status, 303)
         b = self.browser()
         self.assertEqual(self.login(b, "ext", "ext@example.org").status, 200)
-        self.assertIn(scope, b.get("/").text)
-        self.assertIn("Neue Apps können nur Beschäftigte", b.get("/").text)  # not staff: no create form
+        self.assertIn(scope, b.get("/dashboard").text)
+        self.assertIn("Neue Apps können nur Beschäftigte", b.get("/dashboard").text)  # not staff: no create form
         self.assertEqual(b.post("/scopes", {"name": "X", "contact_email": "x@y.de"}).status, 403)
 
     def test_blocked_user_cannot_log_in_and_loses_session(self):
         a = self.staff("alice")
         op = self.operator()
-        self.assertEqual(a.get("/").status, 200)
+        self.assertEqual(a.get("/dashboard").status, 200)
         r = op.post("/operator/block", {"username": "Alice", "reason": "test"})
         self.assertEqual(r.status, 303)
-        r = a.get("/", headers={"Accept-Language": "en"})
+        r = a.get("/dashboard", headers={"Accept-Language": "en"})
         self.assertIn("Sign in", r.text)  # session is gone
         b = self.browser()
         self.assertEqual(self.login(b, "alice", "alice@uni-bamberg.de").status, 403)

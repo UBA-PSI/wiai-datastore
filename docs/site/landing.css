@@ -41,10 +41,15 @@ header.top {
   border-bottom: 4px solid var(--accent);
 }
 .wrap { max-width: 44rem; margin: 0 auto; padding: 0 1.25rem; }
-.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.9rem 0; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.9rem 1.25rem; }
 .brand { font-weight: 700; letter-spacing: 0.01em; color: var(--fg); text-decoration: none; }
 .brand small { display: block; font-weight: 400; color: var(--muted); font-size: 0.8rem; letter-spacing: 0; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
 .lang { font-size: 0.95rem; }
+.login {
+  font-size: 1rem; font-weight: 600; text-decoration: none; padding: 0.5rem 0.9rem; border-radius: 6px;
+  background: var(--accent); color: var(--accent-fg); border: 1px solid var(--accent);
+}
 main.wrap { padding-top: 2.25rem; padding-bottom: 3rem; }
 h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 1rem; }
 h2 { font-size: 1.3rem; line-height: 1.3; margin: 2.5rem 0 0.75rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
@@ -68,6 +73,8 @@ li { margin-bottom: 0.4rem; }
   background: var(--accent); color: var(--accent-fg); font-weight: 700; font-size: 0.9rem; text-align: center; line-height: 1.6rem;
 }
 .needs strong { display: block; }
+.points { padding-left: 1.2rem; }
+.points li { margin-bottom: 0.6rem; }
 .note {
   border-left: 4px solid var(--warn); background: var(--warn-bg); padding: 0.8rem 1rem; border-radius: 0 8px 8px 0; margin: 1rem 0;
 }

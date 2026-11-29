@@ -14,11 +14,11 @@ class Sessions(DashCase):
     def test_idle_timeout(self):
         b = self.staff()
         self.env.clock.advance(self.env.config.session_idle - 1)
-        self.assertEqual(b.get("/").status, 200)  # activity renews the idle timer
+        self.assertEqual(b.get("/dashboard").status, 200)  # activity renews the idle timer
         self.env.clock.advance(self.env.config.session_idle - 1)
-        self.assertIn("Alice", b.get("/").text)
+        self.assertIn("Alice", b.get("/dashboard").text)
         self.env.clock.advance(self.env.config.session_idle + 1)
-        r = b.get("/", headers={"Accept-Language": "en"})
+        r = b.get("/dashboard", headers={"Accept-Language": "en"})
         self.assertNotIn("Alice", r.text)
         self.assertIn("Sign in", r.text)
 
@@ -27,9 +27,9 @@ class Sessions(DashCase):
         step = self.env.config.session_idle - 10
         for _ in range(self.env.config.session_absolute // step):
             self.env.clock.advance(step)
-            b.get("/")
+            b.get("/dashboard")
         self.env.clock.advance(step)
-        self.assertNotIn("Alice", b.get("/").text)
+        self.assertNotIn("Alice", b.get("/dashboard").text)
 
     def test_logout_ends_session(self):
         b = self.staff()
@@ -40,7 +40,7 @@ class Sessions(DashCase):
         self.assertEqual(self.env.sql("SELECT COUNT(*) FROM sessions")[0][0], 0)
         replay = self.browser()
         replay.cookies["__Host-wds_session"] = token
-        self.assertNotIn("Alice", replay.get("/").text)
+        self.assertNotIn("Alice", replay.get("/dashboard").text)
 
     def test_new_login_replaces_old_session_cookie(self):
         first = self.staff()
@@ -55,7 +55,7 @@ class Sessions(DashCase):
     def test_unknown_session_cookie_is_anonymous(self):
         b = self.browser()
         b.cookies["__Host-wds_session"] = "x" * 43
-        self.assertEqual(b.get("/").status, 200)
+        self.assertEqual(b.get("/dashboard").status, 200)
         self.assertEqual(b.get("/scopes/whatever-abcdef", ).status, 303)  # to the login
 
     def test_deep_link_goes_through_login_and_back(self):
@@ -81,7 +81,7 @@ class Csrf(DashCase):
     def test_every_form_has_a_token_and_post_checks_it(self):
         a = self.staff()
         scope = self.make_scope(a)
-        for page in ("/", f"/scopes/{scope}", "/operator"):
+        for page in ("/dashboard", f"/scopes/{scope}", "/operator"):
             viewer = self.operator() if page == "/operator" else a
             html = viewer.get(page).text
             self.assertEqual(len(re.findall(r'<form method="post"', html)), len(re.findall(r'name="csrf"', html)), page)
@@ -140,7 +140,7 @@ class Csrf(DashCase):
 class Headers(DashCase):
     def test_security_headers_and_strict_csp(self):
         a = self.staff()
-        for page in ("/", "/privacy"):
+        for page in ("/dashboard", "/privacy"):
             r = a.get(page)
             csp = r.headers["content-security-policy"]
             nonce = re.search(r"'nonce-([^']+)'", csp).group(1)
@@ -157,13 +157,13 @@ class Headers(DashCase):
             self.assertTrue(r.headers["content-type"].startswith("text/html"))
             self.assertEqual(len(re.findall(r"<script nonce=", r.text)), 1)
             self.assertNotRegex(r.text, r"<script[^>]*\bsrc=|<link[^>]*rel=.stylesheet|@import|\son[a-z]+=")
-        self.assertEqual(a.get("/").headers["cache-control"], "no-store")
+        self.assertEqual(a.get("/dashboard").headers["cache-control"], "no-store")
 
     def test_no_external_assets_on_any_page(self):
         a = self.staff()
         scope = self.make_scope(a)
         op = self.operator()
-        pages = [a.get("/").text, a.get(f"/scopes/{scope}").text, a.get(f"/scopes/{scope}/audit").text, op.get("/operator").text,
+        pages = [a.get("/dashboard").text, a.get(f"/scopes/{scope}").text, a.get(f"/scopes/{scope}/audit").text, op.get("/operator").text,
                  self.browser().get("/privacy").text]
         for html in pages:
             for url in re.findall(r'(?:src|href|action)="(https?://[^"]+)"', html):
@@ -174,7 +174,7 @@ class Headers(DashCase):
         self.assertEqual(a.get("/scopes/not-a-scope").status, 404)
         self.assertEqual(a.get("/scopes/nope-abcdef/audit").status, 404)
         self.assertEqual(a.request("GET", "/logout").status, 405)
-        self.assertEqual(a.request("DELETE", "/").status, 405)
+        self.assertEqual(a.request("DELETE", "/dashboard").status, 405)
 
 
 class Scopes(DashCase):
@@ -194,7 +194,7 @@ class Scopes(DashCase):
         self.assertEqual([tuple(x) for x in audit], [("user:alice", "scope_created")])
         # visible to the app API as well
         self.assertEqual(self.c.get(f"{API}/scopes/{scope}").json()["name"], "Notenrechner 2")
-        self.assertIn(scope, a.get("/").text)
+        self.assertIn(scope, a.get("/dashboard").text)
 
     def test_every_app_is_enrolled_by_its_join_code(self):
         a = self.staff()
@@ -259,10 +259,10 @@ class Scopes(DashCase):
     def test_names_are_escaped(self):
         a = self.staff()
         scope = self.make_scope(a, name="<script>alert(1)</script>", description='"><img src=x onerror=alert(1)>')
-        for html in (a.get("/").text, a.get(f"/scopes/{scope}").text):
+        for html in (a.get("/dashboard").text, a.get(f"/scopes/{scope}").text):
             self.assertNotIn("<script>alert(1)", html)
             self.assertNotIn("<img src=x", html)
-        self.assertIn("&lt;script&gt;alert(1)", a.get("/").text)
+        self.assertIn("&lt;script&gt;alert(1)", a.get("/dashboard").text)
 
     def test_settings_and_join_code(self):
         a = self.staff()
@@ -371,7 +371,7 @@ class Scopes(DashCase):
         self.assertEqual(a.post(f"/scopes/{scope}/admins", {"admin": " Bob "}).status, 303)
         self.assertEqual(a.post(f"/scopes/{scope}/admins", {"admin": "bob"}).status, 409)
         self.assertEqual(bob.get(f"/scopes/{scope}").status, 200)
-        self.assertIn(scope, bob.get("/").text)
+        self.assertIn(scope, bob.get("/dashboard").text)
         # by e-mail
         carol = self.staff("carol")
         a.post(f"/scopes/{scope}/admins", {"admin": "Carol@Uni-Bamberg.de"})
@@ -486,7 +486,7 @@ class Scopes(DashCase):
         self.assertEqual(self.c.get(f"{API}/scopes/{scope}").status, 404)
         self.assertEqual(self.c.get(v.path + "/usage", v.auth).status, 410)  # vault soft-deleted with the scope
         self.assertEqual(a.get(f"/scopes/{scope}").status, 404)
-        self.assertNotIn(scope, a.get("/").text)
+        self.assertNotIn(scope, a.get("/dashboard").text)
         self.env.clock.advance(DELETED_VAULT_TTL)
         stats = run_maintenance(self.env.svc)
         self.assertEqual(stats["deleted_vaults"], 1)
@@ -610,4 +610,4 @@ class Maintenance(DashCase):
         b = self.staff("bob")
         self.assertEqual(run_maintenance(self.env.svc)["sessions"], 1)
         self.assertEqual(self.env.sql("SELECT username FROM sessions")[0][0], "bob")
-        self.assertIn("Bob", b.get("/").text)
+        self.assertIn("Bob", b.get("/dashboard").text)

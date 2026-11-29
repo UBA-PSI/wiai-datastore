@@ -120,7 +120,7 @@ class SandboxScopeInTheDashboard(DashCase):
     def test_not_listed_and_not_reachable_for_staff(self):
         a = self.staff()
         self.make_scope(a, name="Mine")
-        home = a.get("/").text
+        home = a.get("/dashboard").text
         self.assertNotIn(SID, home)
         self.assertEqual(a.get(f"/scopes/{SID}").status, 404)
         self.assertEqual(a.post(f"/scopes/{SID}/settings", {"name": "x", "contact_email": "a@uni-bamberg.de"}).status, 404)

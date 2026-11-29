@@ -42,8 +42,8 @@ read-only; it never appears for staff.
 
 ## Dashboard
 
-`/datastore/` serves the dashboard (server-rendered HTML, strict CSP with a per-response nonce, no external assets), `/datastore/privacy`
-the Art. 13 notice. Login goes through login.psi: put the 32-byte shared key (base64) in the file named by `[loginpsi] key_file`
+`/datastore/dashboard` serves the dashboard (server-rendered HTML, strict CSP with a per-response nonce, no external assets; `/datastore/dashboard/` redirects there), `/datastore/privacy`
+the Art. 13 notice. The public landing page (no login) is `/datastore/` (German) and `/datastore/en` (English) with `/datastore/landing.css`, filled from `docs/site/landing.*` like the documents (`docs.py`). Login goes through login.psi: put the 32-byte shared key (base64) in the file named by `[loginpsi] key_file`
 and register `wiai-datastore` with callback `<public_base>/_lpmiddleware/login` on login.psi. Staff (e-mail ending exactly in
 `@uni-bamberg.de`, no matriculation number) can create scopes; operators are listed in `[dashboard] operators`. The privacy page takes
 its date and the VM backup sentence from `[privacy]`. `[server] help_contact` (an e-mail address or a short text, empty by default) adds a "Questions?" line to the help box of every app page.

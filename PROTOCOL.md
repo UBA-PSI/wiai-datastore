@@ -1012,7 +1012,7 @@ transaction); a failed operator authentication is not audited (it counts toward 
 
 ## 10. Non-API routes (informative)
 
-Under `/datastore/` the same server serves the dashboard and login.psi integration (HTML; session cookie
+Under `/datastore/` the same server serves the landing page (`/datastore/`, `/datastore/en`, `/datastore/landing.css`), the dashboard (`/datastore/dashboard`) and login.psi integration (HTML; session cookie
 `__Host-wds_session`, `Path=/; Secure; HttpOnly; SameSite=Strict`), `/datastore/client/…`, `/datastore/docs/…`,
 `/datastore/llms.txt`, `/datastore/privacy`, `/datastore/export/` and `/datastore/healthz` (`200 {"status":"ok","read_only":bool}`).
 These are specified elsewhere; the API under `/datastore/api/v1` never reads cookies.
