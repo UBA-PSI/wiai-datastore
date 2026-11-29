@@ -44,6 +44,32 @@ class Landing(ServerTestCase):
             self.assertNotIn(" style=", r.text)
             self.assertNotIn("<style", r.text)
 
+    def test_architecture_figure_is_inline_svg_without_style_or_script(self):
+        words = {
+            "de": ("Ihr Rechner", "WIAI Datastore", "nur verschlüsselte", "echte Daten ein", "mit Testdaten", "Internet"),
+            "en": ("Your computer", "WIAI Datastore", "encrypted", "enters", "with test data", "Internet"),
+        }
+        for path, lang, _ in self.pages():
+            text = self.c.get(path).text
+            m = re.search(r'<figure class="arch">(.*?)</figure>', text, re.S)
+            self.assertIsNotNone(m, path)
+            fig = m.group(1)
+            # a wide and a tall drawing (the tall one for narrow screens), each described in words
+            self.assertEqual(fig.count("<svg "), 2, path)
+            self.assertEqual(fig.count('role="img"'), 2, path)
+            self.assertEqual(fig.count("aria-label="), 2, path)
+            self.assertEqual(fig.count("<title>"), 2, path)
+            self.assertIn("<figcaption>", fig)
+            for w in words[lang]:
+                self.assertIn(w, fig, (path, w))
+            # the CSP allows only the stylesheet: no style attribute, no style element, no script, no event handler
+            self.assertNotIn(" style=", text)
+            self.assertNotIn("<style", text)
+            self.assertNotIn("<script", text)
+            self.assertIsNone(re.search(r"\son\w+=", fig), path)
+        css = self.c.get("/datastore/landing.css").text
+        self.assertIn(".arch .arch-tall", css)
+
     def test_head_is_served_like_get(self):
         for path, _, _ in self.pages():
             g, h = self.c.get(path), self.c.request("HEAD", path)
