@@ -1303,3 +1303,11 @@ Decision of the owner: GitHub Pages is retired; the service serves its own front
 - Old links to the English dashboard home (`/datastore/?lang=en`, from the dashboard's language switch) showed the German landing page; `?lang=en` on `/` now leads to `/en` and `?lang=de` on `/en` to `/` (302).
 - `safe_next` also maps `/datastore/en/` and `/datastore/landing.css` to the dashboard, so no login ends on a stylesheet.
 Rejected: a link from the dashboard back to the landing page (the owner may ask for one in the footer); Accept-Language switching on `/` (two fixed addresses are simpler to link). Tests: one new test in `test_landing.py`, three more `safe_next` cases in `test_dashboard.py`.
+
+### Round M, follow-ups
+
+- **Dashboard footer** links back to the landing page ("Startseite" / "Start page"); the landing page has a third first-screen button "Anmelden" / "Sign in" to the dashboard, besides the header button.
+- **Architecture figure** on both landing pages, drawn with psi-slides `::: draw` (wide and tall variants, German and English), checked by an outside cold read (Fable) and reworked: the edges say when real data enters ("bedient, gibt echte Daten ein") and that the AI tool builds beforehand with test data; "sieht Ihre echten Daten nicht" is attached to the AI box; the AI tool's provider is shown dim in its own "Internet" zone with "Code und Testdaten". Left out on purpose: the datastore's test area (an edge from the AI tool to the server would read as access to the real data) and a second device or stand-in (clutter). The figure is inline SVG without style attributes; the CSP is unchanged. The caption was split into three sentences ("sie" was ambiguous).
+- **Header** of landing page and dashboard aligned with the faculty's Aufsichtenplanung: university-blue band in both colour schemes, carrier line "Universität Bamberg · Fakultät WIAI" in small capitals above the name, white text links; the landing page keeps a white sign-in button.
+- **Incident:** a workflow step told to delete "other scratch files" also deleted the announcement draft in the scratchpad; it was restored from the writing agent's transcript. Scratch clean-up instructions now need to name the files.
+- Tests: server 570 OK, integration (Chromium) 58 passed, check-public clean.

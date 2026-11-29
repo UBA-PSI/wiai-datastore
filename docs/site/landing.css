@@ -37,19 +37,25 @@ a { color: var(--link); text-underline-offset: 0.15em; }
 a:hover { text-decoration-thickness: 2px; }
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: 1rem; top: 1rem; background: var(--bg); padding: 0.5rem; z-index: 1; }
-header.top {
-  border-bottom: 4px solid var(--accent);
-}
+/* Header band in the university blue, as in the faculty's other tools
+   (Aufsichtenplanung): carrier line in small capitals, name below, quiet
+   white text links on the right. The same in light and dark mode. */
+header.top { background: #00457d; color: #ffffff; }
+header.top :focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 .wrap { max-width: 44rem; margin: 0 auto; padding: 0 1.25rem; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.9rem 1.25rem; }
-.brand { font-weight: 700; letter-spacing: 0.01em; color: var(--fg); text-decoration: none; }
-.brand small { display: block; font-weight: 400; color: var(--muted); font-size: 0.8rem; letter-spacing: 0; }
+.brand { display: block; color: inherit; text-decoration: none; }
+.brand:hover .brand__name { text-decoration: underline; text-underline-offset: 3px; }
+.brand__traeger { display: block; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #ccdae5; }
+.brand__name { display: block; font-size: 1.15rem; font-weight: 400; }
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
-.lang { font-size: 0.95rem; }
+.lang { font-size: 0.95rem; color: #ffffff; text-decoration-color: rgba(255, 255, 255, 0.6); text-underline-offset: 3px; }
+.lang:hover { color: #ffffff; text-decoration-color: #ffffff; }
 .login {
   font-size: 1rem; font-weight: 600; text-decoration: none; padding: 0.5rem 0.9rem; border-radius: 6px;
-  background: var(--accent); color: var(--accent-fg); border: 1px solid var(--accent);
+  background: #ffffff; color: #00457d; border: 1px solid #ffffff;
 }
+.login:hover { text-decoration: underline; text-underline-offset: 3px; }
 main.wrap { padding-top: 2.25rem; padding-bottom: 3rem; }
 h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 1rem; }
 h2 { font-size: 1.3rem; line-height: 1.3; margin: 2.5rem 0 0.75rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }

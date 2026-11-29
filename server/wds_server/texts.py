@@ -9,6 +9,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "nav_operator": ("Betrieb", "Operator"),
     "logout": ("Abmelden", "Log out"),
     "home": ("Startseite", "Start page"),
+    "brand_carrier": ("Universität Bamberg · Fakultät WIAI", "University of Bamberg · Faculty WIAI"),
     "privacy": ("Datenschutz", "Privacy"),
     "footer_owner": ("Lehrstuhl für Privatsphäre und Sicherheit in Informationssystemen, Universität Bamberg", "Chair of Privacy and Security in Information Systems, University of Bamberg"),
     "back_home": ("Zum Dashboard", "Back to the dashboard"),

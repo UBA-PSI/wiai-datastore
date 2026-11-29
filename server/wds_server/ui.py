@@ -36,9 +36,9 @@ body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-app
 a{color:var(--accent)}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .skip{position:absolute;left:-999px;top:0;background:var(--bg);padding:.5rem 1rem;z-index:10}.skip:focus{left:0}
-header.top{border-bottom:1px solid var(--line);background:var(--soft)}
+header.top{background:#00457d;color:#fff}header.top a,header.top button.secondary.small{color:#fff;background:transparent;border:0;padding:0;font:inherit;text-decoration:underline;text-decoration-color:rgba(255,255,255,.6);text-underline-offset:3px;cursor:pointer}header.top a:hover,header.top button.secondary.small:hover{text-decoration-color:#fff;text-decoration-thickness:2px}header.top .muted{color:#ccdae5}header.top :focus-visible{outline-color:#fff}
 .bar{max-width:62rem;margin:0 auto;padding:.6rem 1rem;display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;align-items:center}
-.brand{font-weight:700;text-decoration:none;color:var(--fg);margin-right:auto}
+header.top a.brand{text-decoration:none;margin-right:auto;display:block}header.top a.brand:hover .brand-name{text-decoration:underline}.brand-carrier{display:block;font-size:.8rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#ccdae5}.brand-name{display:block;font-size:1.15rem}
 .bar nav{display:flex;gap:1rem;flex-wrap:wrap}
 .bar form{display:inline;margin:0}
 main{max-width:62rem;margin:0 auto;padding:1.25rem 1rem 3rem}
@@ -282,7 +282,7 @@ def render(ctx: Ctx, title: str, body: str, *, status: int = 200, extra_headers:
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex">
 <title>{esc(title)} – WIAI Datastore</title><link rel="icon" href="data:,">{head_extra}<style nonce="{ctx.nonce}">{CSS}</style></head>
 <body><a class="skip" href="#main">{t("skip")}</a>
-<header class="top"><div class="bar"><a class="brand" href="{ctx.url("/dashboard")}">WIAI Datastore</a><nav aria-label="{t("nav_label")}">{"".join(nav)}</nav></div></header>
+<header class="top"><div class="bar"><a class="brand" href="{ctx.url("/dashboard")}"><span class="brand-carrier">{t("brand_carrier")}</span><span class="brand-name">WIAI Datastore</span></a><nav aria-label="{t("nav_label")}">{"".join(nav)}</nav></div></header>
 <main id="main">{body}</main>
 <footer><a href="{privacy}">{t("privacy")}</a><a href="{esc(BASE + ("/en" if ctx.lang == "en" else "/"))}">{t("home")}</a><span>{ctx.lang_links()}</span><span>{t("footer_owner")}</span></footer>
 <script nonce="{ctx.nonce}">{JS}</script></body></html>"""

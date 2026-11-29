@@ -966,7 +966,7 @@ filled in at request time). Their public source is the repository https://github
   asks of the developer); `CLAUDE.md` for work on this repository. The landing page (`docs/site/landing.de.html`, `landing.en.html`, `landing.css`,
   served by the service itself at `/datastore/` and `/datastore/en`, placeholders as in the other served files) is the front page for staff who build
   apps (first) and for the people who use them (section `#nutzen` / `#use`); its header carries "Anmelden / Zum Dashboard" and the language link, its
-  last list links the source code on GitHub for developers. No GitHub Pages site. README and landing page carry the author byline (the one form check-public allows).
+  last list links the source code on GitHub for developers. No GitHub Pages site. README and landing page carry the author byline (the one form check-public allows). The landing page carries an architecture figure (inline SVG compiled from a psi-slides `::: draw` block, a wide and a tall variant switched by a media query, styled from `landing.css` under `.arch`): the person enters the real data into the app on their own computer, the AI tool builds the app beforehand with test data, only encrypted data reaches the server. Landing page and dashboard share the header band of the faculty's other tools (university blue, carrier line in small capitals, quiet text links); the dashboard footer links back to the landing page.
 
 ## 14. User processes
 
