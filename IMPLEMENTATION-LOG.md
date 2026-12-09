@@ -1311,3 +1311,21 @@ Rejected: a link from the dashboard back to the landing page (the owner may ask 
 - **Header** of landing page and dashboard aligned with the faculty's Aufsichtenplanung: university-blue band in both colour schemes, carrier line "Universität Bamberg · Fakultät WIAI" in small capitals above the name, white text links; the landing page keeps a white sign-in button.
 - **Incident:** a workflow step told to delete "other scratch files" also deleted the announcement draft in the scratchpad; it was restored from the writing agent's transcript. Scratch clean-up instructions now need to name the files.
 - Tests: server 570 OK, integration (Chromium) 58 passed, check-public clean.
+
+## Round N: limits editable on the dashboard
+
+Decision of the owner: the admins of an app raise (or lower) its limits themselves, and the operator can do the same on their behalf. This reverses the "limits read-only" part of D9 (round J).
+
+- **Dashboard.** The expert section "Speicherplatz und Grenzen" is a form again (`POST /scopes/{scope}/limits`): one number field per limit, byte limits in whole MB, an empty field means the default, each value up to its ceiling from `[limits.ceilings]`. The form is open to the scope's admins and, through the operator view, to the operator (`operator_ok`); the operator's change is audited as `operator:<id>` ("Betrieb: …"), so the admins see who changed their limits. While the operator has paused an app its admins see the table read-only and get 403; the operator still changes it. The sandbox stays configured in the file.
+- **Checks** are the shared ones: `validate_limits` (ceilings), `check_disk_budget` (70 % of the data disk; lowering always allowed) and `patch_scope`'s refusal of a `max_value_bytes` below a stored value (409). Messages for "not a number" and "out of range (1 to the ceiling)" come back (`err_number`, `err_range`). Only fields that differ from what is stored are written and audited; a save without changes writes nothing.
+- **Texts.** `limits_hint` says that the admins change the values up to the maximum and ask the operator beyond it; `limits_hint_ro` for the read-only table; `operator_view` names the limits; `usage_near` and `create_defaults` point to the form instead of the operator. The German `usage_near` had an escaped closing tag (`&lt;/a&gt;` shown as text); fixed with the rewrite. The landing pages say the same.
+- **Docs.** PLAN (§1 quotas row, dashboard list, §10.1), operator.md §4, README, server/README.md, the help text of `cli limits`.
+- **Not done, and why.** No per-vault limit: the server cannot tell which person owns a vault, and an exception for one vault is an edge case of one app (CLAUDE.md rule). No dashboard control above the ceilings: those stay a configuration decision of the operator.
+- **Trade-off for the operator.** An admin can now commit up to the `scope_bytes` ceiling for each of their (at most 5) apps without asking; the 70 % budget is what stops this. When it is reached, creating apps and raising `scope_bytes` are refused for everybody until the operator grows the disk or lowers a limit.
+- **Tests.** `test_dashboard_scopes.py`: admins change limits (values, MB conversion, ceilings, the two messages, reset by empty fields, no audit row for an unchanged save, non-admins get 404); the operator changes them for the admins (audit actor, paused app); disk budget and stored-value check on the dashboard. `test_dashboard_default.py` expects the form in the expert area.
+
+| Suite | Result |
+|---|---|
+| `scripts/test-server.sh` | 572 tests OK |
+
+Nothing committed, pushed or deployed.

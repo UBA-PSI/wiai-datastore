@@ -192,7 +192,7 @@ class RealServer(unittest.TestCase):
             scope = json.loads(out.stdout)
             self.assertRegex(scope["scope"], r"^cli-app-")
             self.assertEqual((scope["join_code"], scope["enrollment"]), ("ABCD2345", "join_code"))
-            # the operator changes limits on the command line (the dashboard only shows them)
+            # the operator changes limits on the command line, too
             out = subprocess.run([sys.executable, "-m", "wds_server.cli", "limits", "--db", db, "--config", str(cfg), "--scope",
                                   scope["scope"], "--limit", "max_vaults=7", "--limit", "history_versions=3"],
                                  capture_output=True, text=True, env=env, cwd=d, check=True)

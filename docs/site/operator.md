@@ -77,7 +77,7 @@ A stolen access sheet cannot be used silently: the waiting period, the notice at
 
 ## 4. Quotas and limits
 
-Operator defaults and ceilings are in `[limits.defaults]` and `[limits.ceilings]` of the configuration. The dashboard only shows a scope's limits (read-only); you change them on request with `python -m wds_server.cli limits --db <database> --scope <scope ID> --limit max_vaults=100` (`--limit KEY=default` goes back to the default), within the ceilings. Sizes are in MB and GB everywhere in the documentation and on the dashboard: 1 MB = 1,048,576 bytes, 1 GB = 1,073,741,824 bytes (the configuration and the API give exact bytes, for example `max_value_bytes = 10485760`).
+Operator defaults and ceilings are in `[limits.defaults]` and `[limits.ceilings]` of the configuration. The admins of a scope change its limits themselves on the dashboard (expert settings, "Speicherplatz und Grenzen"), up to the ceilings. You do the same for them in the operator view of the scope (the audit log names you as the operator), or with `python -m wds_server.cli limits --db <database> --scope <scope ID> --limit max_vaults=100` (`--limit KEY=default` goes back to the default). While you have paused a scope, only you can change its limits. A request for more than a ceiling means raising `[limits.ceilings]` in the configuration. Sizes are in MB and GB everywhere in the documentation and on the dashboard: 1 MB = 1,048,576 bytes, 1 GB = 1,073,741,824 bytes (the configuration and the API give exact bytes, for example `max_value_bytes = 10485760`).
 
 | Limit | Default | Ceiling |
 |---|---|---|

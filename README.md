@@ -52,7 +52,7 @@ There is no setting to choose when you create an app. The defaults:
 | Vaults per app (invited people need none of their own) | 50 | 500 |
 | Storage of the whole app | 2 GB | 10 GB |
 
-If you need more, ask the operator; the dashboard shows the limits but does not change them. When a vault runs short of space, the server drops the oldest daily states before it refuses a save.
+The admins of an app change its limits on the dashboard, up to the maximum; beyond that, ask the operator. When a vault runs short of space, the server drops the oldest daily states before it refuses a save.
 
 What you can change yourself is the join code. Only people who know it can create a vault, and “Neuen Code erzeugen” (Generate new code) in the dashboard replaces it: the old code then stops working for new vaults, while existing vaults and their members stay.
 

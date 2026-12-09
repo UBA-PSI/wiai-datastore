@@ -20,7 +20,7 @@ Dev commands (`python -m wds_server.cli …`, all take `--db` and optionally `--
 | Command | Purpose |
 |---|---|
 | `create-scope --slug s --name N [--join-code C] [--limit max_vaults=5]` | create a scope directly in the database (a random join code unless given), prints the scope document as JSON |
-| `limits --scope ID --limit max_vaults=100 [--limit history_versions=default]` | the operator changes the limits of a scope (the dashboard only shows them; `KEY=default` resets one) |
+| `limits --scope ID --limit max_vaults=100 [--limit history_versions=default]` | the operator changes the limits of a scope (the same as the limits form on the dashboard; `KEY=default` resets one) |
 | `maintenance` | purge empty (7 days) and soft-deleted (30 days) vaults, sweep histories, incremental vacuum, WAL checkpoint |
 | `operator-token` | generate an operator token and the hash for the config file |
 | `sandbox status` | state of the public sandbox: vaults, bytes, next and last wipe |

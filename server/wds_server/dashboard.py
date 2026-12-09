@@ -28,7 +28,7 @@ from .privacy import privacy_page
 from .sandbox import sandbox_doc
 from .texts import TEXTS
 from .scopes import (MAX_SCOPES_PER_CREATOR, check_disk_budget, create_scope, delete_scope, new_join_code, patch_scope,
-                     soft_delete_vault, validate_contact_email, validate_name)
+                     soft_delete_vault, validate_contact_email, validate_limits, validate_name)
 from .service import AUDIT_RETENTION, DELETED_VAULT_TTL
 from .ui import BASE, TZ_NAME, Ctx, esc, render, table, tr
 from .util import b64u_encode, sha256
@@ -41,6 +41,7 @@ NONCE_COOKIE = "__Host-wds_login"
 PRE_COOKIE = "__Host-wds_pre"  # dev login only: binds the form token to the browser
 DEFAULT_NEXT = BASE + "/dashboard"  # the dashboard home; BASE + "/" is the public landing page
 FORM_LIMIT = 65536
+MIB = 1048576
 
 
 def whole_bytes(text: str) -> str:
@@ -49,9 +50,9 @@ def whole_bytes(text: str) -> str:
 
 
 BYTE_LIMITS = ("max_value_bytes", "vault_bytes", "scope_bytes")
-NOTICES = {"created", "saved", "code_rotated", "admin_added", "admin_removed", "vault_deleted", "suspended", "resumed", "blocked",
-           "unblocked"}
-EXPERT_NOTICES = {"saved", "admin_added", "admin_removed", "vault_deleted", "suspended"}  # results of forms in the expert area: show it opened
+NOTICES = {"created", "saved", "limits", "code_rotated", "admin_added", "admin_removed", "vault_deleted", "suspended", "resumed",
+           "blocked", "unblocked"}
+EXPERT_NOTICES = {"saved", "limits", "admin_added", "admin_removed", "vault_deleted", "suspended"}  # results of forms in the expert area: show it opened
 
 
 class DashError(Exception):
@@ -107,6 +108,18 @@ def slugify(text: str) -> str:
     text = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
     text = re.sub(r"^[^a-z]+", "", text)
     return text[:30].strip("-") or "app"
+
+
+def parse_int(value: str, key: str, lo: int, hi: int, unit: str = "") -> int:
+    """A whole number from lo to hi. Two different messages: not a number, and out of range."""
+    value = (value or "").strip()
+    digits = value[1:] if value[:1] == "-" else value
+    if not value.isascii() or not digits.isdigit() or len(value) > 12:
+        raise DashError(400, "err_number", key)
+    n = int(value)
+    if not lo <= n <= hi:
+        raise DashError(400, "err_range", key, lo=lo, hi=hi, unit=(" " + unit) if unit else "")
+    return n
 
 
 def actor_of(ctx: Ctx, operator_view: bool = False) -> str:
@@ -533,7 +546,10 @@ class Dashboard:
                 f'<label for="s_desc">{t("f_description")}</label><textarea id="s_desc" name="description" maxlength="1000">{shown("description")}</textarea>'
                 f'<label for="s_mail">{t("f_contact")}</label><input type="email" id="s_mail" name="contact_email" required maxlength="254" value="{shown("contact_email")}">'
                 f'<p class="hint">{t("f_contact_hint")}</p>{err_for("settings")}<button type="submit">{t("save")}</button>'))
-        x.append(f'<h3 id="limits">{t("sec_limits")}</h3><p>{t("limits_hint")}</p>' + self.limits_table(ctx, limits))
+        if (can_edit or (role == "operator" and not self.locked_for(ctx, row))) and not is_sb:  # admins and the operator change them
+            x.append(self.limits_form(ctx, row, limits, err_for("limits"), values if field == "limits" else {}))
+        else:
+            x.append(f'<h3 id="limits">{t("sec_limits")}</h3><p>{t("limits_hint_ro")}</p>' + self.limits_table(ctx, limits))
         if is_sb:  # the configuration file owns the sandbox: no admin list to show or to edit
             x.append(f'<h3>{t("sec_admins")}</h3><p>{t("sandbox_admins")}</p>')
         else:
@@ -625,7 +641,7 @@ class Dashboard:
         return f'<div class="row">' + ctx.form(f"/scopes/{sid}/resume", f'<button type="submit">{t("resume")}</button>') + "</div>"
 
     def limits_table(self, ctx: Ctx, limits: dict) -> str:
-        """The limits of this app, read only: the operator changes them on request (python -m wds_server.cli limits)."""
+        """The limits of this app, read only (for a paused app and the sandbox)."""
         t = ctx.t
         rows = []
         for k in LIMIT_KEYS:
@@ -636,6 +652,29 @@ class Dashboard:
     @staticmethod
     def fmt_limit(ctx: Ctx, key: str, value: int) -> str:
         return ctx.bytes(value) if key in BYTE_LIMITS else str(value)
+
+    def limits_form(self, ctx: Ctx, row, limits: dict, error_html: str = "", typed: dict | None = None) -> str:
+        """The limits with a field each: a scope admin or the operator sets a value up to the ceiling; an empty field means the
+        default. Byte limits are entered in whole MB."""
+        t = ctx.t
+        typed = typed or {}
+        own = json.loads(row["limits"] or "{}")
+        rows = []
+        for k in LIMIT_KEYS:
+            unit = "MB" if k in BYTE_LIMITS else ""
+            div = MIB if k in BYTE_LIMITS else 1
+            ceil = self.cfg.limit_ceilings[k] // div
+            default = self.cfg.limit_defaults[k] // div
+            value = esc(typed[k]) if k in typed else (str(own[k] // div) if k in own else "")
+            field = (f'<input type="number" id="l_{k}" name="{k}" min="1" max="{ceil}" value="{value}" placeholder="{default}"'
+                     f'{self.invalid_attrs(error_html)}>' + (f' <span class="muted">{unit}</span>' if unit else ""))
+            rows.append(tr(f'<label class="inline" for="l_{k}">{t("lim_" + k)}</label>',
+                           (self.fmt_limit(ctx, k, self.cfg.limit_defaults[k]), "num"), (self.fmt_limit(ctx, k, self.cfg.limit_ceilings[k]), "num"),
+                           (self.fmt_limit(ctx, k, limits[k]), "num"), field))
+        tbl = table([(t("col_limit"), ""), (t("col_default"), "num"), (t("col_ceiling"), "num"), (t("col_current"), "num"),
+                     (t("col_new_value"), "")], rows)
+        return (f'<h3 id="limits">{t("sec_limits")}</h3><p>{t("limits_hint")}</p>'
+                + ctx.form(f"/scopes/{row['scope_id']}/limits", tbl + error_html + f'<button type="submit">{t("save")}</button>'))
 
     @staticmethod
     def form_error(name: str, message: str) -> str:
@@ -820,6 +859,33 @@ class Dashboard:
             self.svc.audit(conn, actor_of(ctx), "join_code_rotated", row["scope_id"])
 
         return await self.action(request, ctx, request.path_params["scope"], fn, "code_rotated")
+
+    async def post_limits(self, request, ctx: Ctx, form) -> Response:
+        """Scope admins change the limits of their app within the ceilings; the operator does the same for any app (audited as
+        the operator). The disk budget and the stored-value check apply to both."""
+        def fn(conn, row, role):
+            changes = {}
+            for k in LIMIT_KEYS:
+                raw = form.get(k, "").strip()
+                if raw == "":
+                    changes[k] = None
+                else:
+                    div = MIB if k in BYTE_LIMITS else 1
+                    n = parse_int(raw, ctx.t("lim_" + k), 1, self.cfg.limit_ceilings[k] // div, "MB" if k in BYTE_LIMITS else "")
+                    changes[k] = n * div
+            stored = json.loads(row["limits"] or "{}")
+            changes = {k: v for k, v in changes.items() if stored.get(k) != v}   # only what changed: a plain save writes nothing
+            if not changes:
+                return None
+            merged = {k: v for k, v in stored.items() if k not in changes}
+            merged.update({k: v for k, v in changes.items() if v is not None})
+            validate_limits(self.svc, changes, allow_reset=True)
+            check_disk_budget(self.svc, conn, row["scope_id"], merged)  # before the update: it reads the stored limits
+            patch_scope(self.svc, conn, row["scope_id"], {"limits": changes})  # also refuses values below stored data
+            self.svc.audit(conn, actor_of(ctx, role == "operator"), "limits_updated", row["scope_id"], None,
+                           ",".join(f"{k}={'default' if v is None else v}" for k, v in changes.items()))
+
+        return await self.action(request, ctx, request.path_params["scope"], fn, "limits", operator_ok=True, field="limits", form=form)
 
     async def post_admin_add(self, request, ctx: Ctx, form) -> Response:
         def fn(conn, row, role):
@@ -1049,6 +1115,7 @@ class Dashboard:
         ]
         posts = [
             (BASE + "/logout", self.logout), (BASE + "/scopes", self.create), (scope + "/settings", self.post_settings),
+            (scope + "/limits", self.post_limits),
             (scope + "/join-code", self.post_join_code), (scope + "/admins", self.post_admin_add),
             (scope + "/admins/remove", self.post_admin_remove), (scope + "/vaults/{vault}/delete", self.post_vault_delete),
             (scope + "/suspend", self.post_suspend), (scope + "/resume", self.post_resume), (scope + "/delete", self.post_scope_delete),

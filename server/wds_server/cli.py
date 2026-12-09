@@ -42,7 +42,7 @@ def cmd_create_scope(args) -> int:
 
 
 def cmd_limits(args) -> int:
-    """The operator changes the limits of a scope (the dashboard only shows them): KEY=VALUE, or KEY=default to reset."""
+    """The operator changes the limits of a scope (as on the dashboard, within the ceilings): KEY=VALUE, or KEY=default to reset."""
     svc = _service(args)
     changes = {}
     for item in args.limit:
@@ -120,7 +120,7 @@ def main(argv=None) -> int:
     p.add_argument("--limit", action="append", metavar="KEY=VALUE", help="e.g. max_vaults=10 (repeatable)")
     p.set_defaults(func=cmd_create_scope)
 
-    p = sub.add_parser("limits", help="change the limits of a scope (the dashboard only shows them)")
+    p = sub.add_parser("limits", help="change the limits of a scope (within the ceilings)")
     common(p)
     p.add_argument("--scope", required=True)
     p.add_argument("--limit", action="append", required=True, metavar="KEY=VALUE|default", help="e.g. max_vaults=100 (repeatable)")

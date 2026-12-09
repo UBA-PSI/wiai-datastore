@@ -290,7 +290,7 @@ class Scopes(DashCase):
         self.assertEqual(v.create(join_code="WRONG123").status, 403)
         self.assertEqual(v.create(join_code=self.row(scope)["join_code"]).status, 201)
 
-    def test_limits_are_shown_read_only(self):
+    def test_admins_change_limits_on_the_dashboard(self):
         a = self.staff()
         scope = self.make_scope(a)
         html = a.get(f"/scopes/{scope}").text
@@ -299,10 +299,71 @@ class Scopes(DashCase):
         en = a.get(f"/scopes/{scope}?lang=en").text
         for needle in ("10.0 MB", "25.0 MB", "1.0 GB"):
             self.assertIn(needle, en)
-        self.assertNotIn(f"/scopes/{scope}/limits", html)    # nothing to edit: the operator changes limits on request
-        self.assertNotIn('type="number"', html)
-        self.assertEqual(a.post(f"/scopes/{scope}/limits", {"max_vaults": "20"}).status, 404)
+        self.assertIn(f"/scopes/{scope}/limits", html)
+        self.assertIn('id="l_max_vaults" name="max_vaults" min="1" max="500"', html)
+        self.assertIn('id="l_vault_bytes" name="vault_bytes" min="1" max="1024"', html)   # MB up to the ceiling of 1 GB
+        r = a.post(f"/scopes/{scope}/limits", {"max_vaults": "120", "vault_bytes": "500", "max_value_bytes": "", "history_versions": "",
+                                               "scope_bytes": ""})
+        self.assertEqual(r.status, 303, r.text[:300])
+        self.assertIn("notice=limits", r.headers["location"])
+        self.assertEqual(json.loads(self.row(scope)["limits"]), {"max_vaults": 120, "vault_bytes": 500 * 1048576})
+        doc = self.c.get(f"{API}/scopes/{scope}").json()["limits"]
+        self.assertEqual(doc["vault_bytes"], 500 * 1048576)                 # what apps read
+        self.assertIn('value="120"', a.get(f"/scopes/{scope}").text)        # the form shows what is stored
+        audit = self.env.sql("SELECT actor, detail FROM audit WHERE scope_id=? AND action='limits_updated'", (scope,))
+        self.assertEqual([tuple(x) for x in audit], [("user:alice", f"vault_bytes={500 * 1048576},max_vaults=120")])
+        # saving again without a change writes nothing
+        a.post(f"/scopes/{scope}/limits", {"max_vaults": "120", "vault_bytes": "500"})
+        self.assertEqual(len(self.env.sql("SELECT 1 FROM audit WHERE scope_id=? AND action='limits_updated'", (scope,))), 1)
+        # above the ceiling, not a number: refused, nothing changed, the error sits in the form
+        for form, message in (({"max_vaults": "501"}, "von 1 bis 500 ein"), ({"vault_bytes": "1025"}, "von 1 bis 1024 MB ein"),
+                              ({"max_vaults": "viele"}, "Bitte geben Sie eine ganze Zahl ein."), ({"history_versions": "0"}, "von 1 bis 50 ein")):
+            r = a.post(f"/scopes/{scope}/limits", {"max_vaults": "120", "vault_bytes": "500", **form})
+            self.assertEqual(r.status, 400, form)
+            self.assertIn(message, r.text, form)
+            self.assertIn('id="limits-err"', r.text, form)
+            self.assertEqual(json.loads(self.row(scope)["limits"]), {"max_vaults": 120, "vault_bytes": 500 * 1048576}, form)
+        # empty fields go back to the defaults
+        self.assertEqual(a.post(f"/scopes/{scope}/limits", {}).status, 303)
         self.assertEqual(json.loads(self.row(scope)["limits"]), {})
+        # someone who is not an admin of the app gets nothing
+        self.assertEqual(self.staff("mallory").post(f"/scopes/{scope}/limits", {"max_vaults": "500"}).status, 404)
+        self.assertEqual(json.loads(self.row(scope)["limits"]), {})
+
+    def test_the_operator_changes_limits_for_the_admins(self):
+        a = self.staff()
+        scope = self.make_scope(a)
+        op = self.operator()
+        page = op.get(f"/scopes/{scope}").text
+        self.assertIn(f"/scopes/{scope}/limits", page)
+        self.assertNotIn(f"/scopes/{scope}/settings", page)          # the rest stays the admins' business
+        self.assertEqual(op.post(f"/scopes/{scope}/limits", {"scope_bytes": "4096"}).status, 303)
+        self.assertEqual(json.loads(self.row(scope)["limits"]), {"scope_bytes": 4 * 1024**3})
+        audit = self.env.sql("SELECT actor FROM audit WHERE scope_id=? AND action='limits_updated'", (scope,))
+        self.assertTrue(audit[0][0].startswith("operator:"), audit)
+        self.assertRegex(a.get(f"/scopes/{scope}").text, r"Betrieb: \w+</td><td[^>]*>Grenzen geändert")   # the admins see who changed them
+        # a paused app: the admins see the limits read-only, the operator still changes them
+        self.assertEqual(op.post(f"/scopes/{scope}/suspend", {}).status, 303)
+        self.assertNotIn(f"/scopes/{scope}/limits", a.get(f"/scopes/{scope}").text)
+        self.assertEqual(a.post(f"/scopes/{scope}/limits", {"max_vaults": "60"}).status, 403)
+        self.assertEqual(op.post(f"/scopes/{scope}/limits", {"max_vaults": "60"}).status, 303)
+        self.assertEqual(json.loads(self.row(scope)["limits"]), {"max_vaults": 60})
+
+    def test_the_dashboard_keeps_the_disk_budget_and_stored_values(self):
+        a = self.staff()
+        self.env.svc.disk_total_override = 10 * 1024**3  # budget 7 GiB; every scope starts with 2 GiB
+        s1, s2 = (self.make_scope(a, name=f"S{i}") for i in range(2))
+        r = a.post(f"/scopes/{s1}/limits", {"scope_bytes": "6144"})   # 6 + 2 > 7
+        self.assertEqual(r.status, 409)
+        self.assertIn("70 %", r.text)
+        self.assertEqual(json.loads(self.row(s1)["limits"]), {})
+        self.assertEqual(self.operator().post(f"/scopes/{s1}/limits", {"scope_bytes": "6144"}).status, 409)   # the operator too
+        self.assertEqual(a.post(f"/scopes/{s1}/limits", {"scope_bytes": "5120"}).status, 303)   # 5 + 2 = 7 GiB
+        v = self.env.new_vault({"scope": s2})
+        v.put_ok("big", size=2 * 1048576)
+        r = a.post(f"/scopes/{s2}/limits", {"max_value_bytes": "1"})
+        self.assertEqual(r.status, 409)
+        self.assertEqual(json.loads(self.row(s2)["limits"]), {})
 
     def cli_limits(self, scope, *items):
         """python -m wds_server.cli limits ... against this test's server state (the real command opens its own Service)."""

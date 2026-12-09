@@ -78,7 +78,7 @@ class DefaultCreateForm(DashCase):
         self.assertIn("Kennwörter (Passphrasen), die aus bekannten Datenlecks stammen, werden abgelehnt.", text)
         self.assertNotIn("Pwned", text)                                    # one rule for every app: nothing to switch, nothing to explain here
         self.assertIn("Jede Person bekommt einen Tresor mit 200 MB Speicher. Einzelne Dateien dürfen bis 10 MB groß sein, von jedem Eintrag bleiben 10 frühere Versionen erhalten. Höchstens 50 Tresore (eingeladene Personen brauchen keinen eigenen).", text)
-        self.assertIn("Brauchen Sie mehr, wenden Sie sich später an den Betrieb.", text)
+        self.assertIn("Diese Grenzen können Sie später selbst erhöhen.", text)
         en = htmllib.unescape(re.sub(r"<[^>]+>", "", a.get("/dashboard?lang=en").text))
         self.assertIn("New apps: vaults are created with the join code (a code that you give to your users;", en)
         self.assertIn("a vault with 200 MB of storage. Single files may be up to 10 MB; 10 earlier versions of every entry are kept.", en)
@@ -184,9 +184,9 @@ class DefaultView(DashCase):
         for needle in ("/settings", "/limits", "/admins", "/enrollment", "/delete", "/suspend", 'id="tag"', "integrity=\"sha384"):
             self.assertNotIn(needle, d.replace("&lt;script", ""), needle)
         self.assertNotIn("<table", d)
-        for needle in ("/settings", "/admins", "/delete", 'id="tag"'):
+        for needle in ("/settings", "/limits", "/admins", "/delete", 'id="tag"'):
             self.assertIn(needle, self.expert, needle)
-        for gone in ("/limits", "/enrollment", "/suspend", 'id="claude-md"', 'name="hibp"', 'name="slug"', "prefs/expert"):   # nothing to edit or choose any more
+        for gone in ("/enrollment", "/suspend", 'id="claude-md"', 'name="hibp"', 'name="slug"', "prefs/expert"):   # nothing to edit or choose any more
             self.assertNotIn(gone, d + self.expert, gone)
         # the rotate button stays in the default view: a leaked code has to be replaced without opening anything
         self.assertIn(f"/scopes/{self.scope}/join-code", d)
@@ -203,11 +203,10 @@ class DefaultView(DashCase):
         self.assertNotRegex(e, r"<h2")                                  # the area has h3 and h4 only: heading order stays
         self.assertIn("Höchstzahl der Tresore", e)
         self.assertIn("Größen in MB (1 MB = 1.048.576 Bytes)", e)
-        for label in ("s_name", "s_desc", "s_mail", "a_new", "d_conf"):
+        for label in ("s_name", "s_desc", "s_mail", "a_new", "d_conf", "l_max_vaults"):
             self.assertIn(f'for="{label}"', e)
-        for label in ("s_hibp", "e_mode", "l_max_vaults"):
+        for label in ("s_hibp", "e_mode"):
             self.assertNotIn(f'for="{label}"', e)
-        self.assertNotIn("<input type=\"number\"", e)                   # the limits table shows values only
         visible = re.sub(r"<pre.*?</pre>|<style.*?</style>|<script.*?</script>|<[^>]+>", "", self.page, flags=re.S)   # the prompt for Claude may say "Scope"
         self.assertNotIn("Scope", visible)
         self.assertNotIn("MiB", self.page)
@@ -222,7 +221,7 @@ class DefaultView(DashCase):
         self.assertNotEqual(self.row(self.scope)["join_code"], code)
 
     def test_usage_counts_active_vaults_and_warns_near_the_limit(self):
-        with self.env.svc.db.connection() as conn:   # the operator's CLI does this (wds_server.cli limits); the dashboard only shows the limits
+        with self.env.svc.db.connection() as conn:   # as if set on the limits form
             conn.execute("UPDATE scopes SET limits='{\"max_vaults\": 5}' WHERE scope_id=?", (self.scope,))
         vaults = [self.env.new_vault({"scope": self.scope, "join_code": None}) for _ in range(4)]
         vaults[0].put_ok("rec", size=2000)
