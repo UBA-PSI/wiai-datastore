@@ -1329,3 +1329,16 @@ Decision of the owner: the admins of an app raise (or lower) its limits themselv
 | `scripts/test-server.sh` | 572 tests OK |
 
 Nothing committed, pushed or deployed.
+
+## Round O: test tooling
+
+- **Playwright 1.66.0** in `client` and `tools` (Chromium 160, was 1.65.1). 1.66.1 is the newest release but too young for the maintainer's package-age rule; take it up in a later round.
+- **Server test venv** unchanged (starlette 0.46.1, uvicorn 0.32.0, pynacl 1.5.0). The README now says that the pins match the Debian 13 version numbers but not the patch level (Debian backports fixes, the PyPI wheels have none), that the venv is for local tests only, and that the pins are to be compared with the Debian packages after each point release. Rejected: raising the pins to current PyPI releases, because the tests would then no longer mirror what the server runs.
+- **One Debian issue is still open** for starlette in Debian 13: CVE-2026-155940 (the router matches `/path%0A` to `/path`). It matters only where something in front of the application enforces exact-path access rules. Checked: the reverse proxy has no path rules for this service, and the application decides access per endpoint (`app.py` uses a path prefix only to choose between the API and the UI error format). No action; look again when Debian ships a fix.
+
+| Suite | Result |
+|---|---|
+| `scripts/test-client.sh` | 92 Playwright tests passed |
+| `scripts/test-tools.sh` | 108 tests passed |
+
+`test-server`, `test-integration` and `test-examples` were not run this round. Nothing pushed or deployed.
