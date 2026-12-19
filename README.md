@@ -101,6 +101,8 @@ uv pip install --python .venv starlette==0.46.1 uvicorn==0.32.0 pynacl==1.5.0   
 node client/build.mjs                                                            # client/dist
 ```
 
+The venv is for local tests only (the test server listens on localhost). The pins match the *version numbers* of the Debian 13 packages on the production VM (`python3-starlette 0.46.1-3+deb13uN`), so the tests run against the API the server really uses. They do not match the *patch level*: Debian backports security fixes into those packages, the PyPI wheels installed here do not have them. Scanners such as `pip-audit` therefore report advisories for this venv that do not apply to production. Production is covered by the inventory scan of the VM and the Debian security tracker. After each Debian point release, compare the pins with `apt-cache policy python3-starlette python3-uvicorn python3-nacl` on the VM. Do not raise the pins past what Debian ships, or the tests stop mirroring production.
+
 - Tests, one suite at a time: `scripts/test-server.sh`, `scripts/test-client.sh`, `scripts/test-tools.sh`, `scripts/test-integration.sh` (real server, Chromium, Firefox and WebKit), `scripts/test-examples.sh`.
 - The server serves `docs/site` at `/datastore/docs/` and `/datastore/llms.txt` and fills in the current script tag and hash at request time (`server/wds_server/docs.py`). The landing page for staff and app users (`landing.de.html`, `landing.en.html`, `landing.css` in `docs/site`) is served at `/datastore/` (German) and `/datastore/en`; the dashboard is at `/datastore/dashboard`.
 
